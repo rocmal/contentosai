@@ -10,12 +10,37 @@ export interface UploadableFile {
   mimetype: string;
 }
 
+/** Extensions a stored file may keep: pictures, video, audio, PDF and plain text. */
+const SAFE_EXTENSIONS = new Set(
+  [
+    'png jpg jpeg webp gif avif heic heif bmp',
+    'mp4 m4v mov webm mkv avi 3gp',
+    'mp3 m4a aac wav ogg oga opus weba flac amr',
+    'pdf txt csv',
+  ]
+    .join(' ')
+    .split(' ')
+    .map((extension) => `.${extension}`),
+);
+
+/**
+ * The extension a stored file gets. Stored files are public and served from the site's own address
+ * (/storage/uploads, by extension), so a page, SVG or script stored there would run with the site's rights and
+ * could read a visitor's sign-in from the browser. Until 2026-12-18 the uploader's own file name decided it (and
+ * POST /storage/upload took any file); now anything but the types above is stored as ".bin", which browsers
+ * download instead of opening.
+ */
+export function storedExtension(originalName: string): string {
+  const extension = extname(originalName).toLowerCase();
+  return SAFE_EXTENSIONS.has(extension) ? extension : '.bin';
+}
+
 @Injectable()
 export class StorageService {
   constructor(private readonly providerFactory: StorageProviderFactory) {}
 
   async uploadFile(file: UploadableFile, keyPrefix = 'general'): Promise<StoredFile> {
-    const key = `${keyPrefix}/${randomUUID()}${extname(file.originalname)}`;
+    const key = `${keyPrefix}/${randomUUID()}${storedExtension(file.originalname)}`;
     return this.providerFactory.getProvider().upload({
       key,
       buffer: file.buffer,

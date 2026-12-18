@@ -51,6 +51,13 @@ export const IMAGE_CREDIT_COST: Record<
   flux: { standard: 13 },
 };
 
+/** Extra credits for each picture an image starts from (Image Studio's "Start from your own picture"), per image
+ * made, on top of the tier price. OpenAI bills each starting picture as image input tokens: about 1,000 tokens for a
+ * 1024 px picture at $8 per million (Dec 2026; OpenAI does not publish the token count - that figure is from a
+ * community test), so about Rs 0.7. 5 credits keeps a profit even if the real count is several times higher. The
+ * real count is logged on every such run ("image input tokens", OpenAIImageProvider) - check it before changing. */
+export const IMAGE_STARTING_PICTURE_CREDITS = 5;
+
 /** Credits per minute of generated speech (about 150 words), by voice provider.
  * Sarvam Bulbul v3 is Rs 30 per 10,000 characters, so about Rs 3 for a minute
  * of Hindi -> 7 credits. Edge and Piper have no per-use vendor fee. The

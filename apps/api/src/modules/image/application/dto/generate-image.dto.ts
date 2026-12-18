@@ -1,10 +1,24 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import {
   IMAGE_ASPECT_RATIOS,
   IMAGE_QUALITIES,
   ImageAspectRatio,
   ImageQuality,
+  MAX_STARTING_PICTURES,
 } from '../../domain/image-formats';
 
 export const IMAGE_PROVIDER_NAMES = ['openai', 'stability', 'flux'] as const;
@@ -54,4 +68,18 @@ export class GenerateImageDto {
   @IsOptional()
   @IsBoolean()
   saveToGallery?: boolean;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: MAX_STARTING_PICTURES,
+    description:
+      'Gallery images (ids in your own workspace) the new image starts from: they are kept, and the prompt says ' +
+      'what to change. OpenAI only. Each adds IMAGE_STARTING_PICTURE_CREDITS to the price of every image made.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_STARTING_PICTURES)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  startingPictureIds?: string[];
 }

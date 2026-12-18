@@ -77,6 +77,76 @@ describe('OpenAIImageProvider', () => {
     const unconfigured = new OpenAIImageProvider(config({}));
     await expect(unconfigured.generateImage({ prompt: 'x' })).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
+
+  describe('starting from pictures', () => {
+    const pictures = [
+      { mimeType: 'image/png' as const, data: Buffer.from('png-bytes') },
+      { mimeType: 'image/jpeg' as const, data: Buffer.from('jpeg-bytes') },
+    ];
+
+    it('sends them to the edits endpoint as image[] parts, never with input_fidelity', async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse({
+          data: [{ b64_json: 'CCCC' }],
+          usage: { input_tokens_details: { image_tokens: 2048 }, output_tokens: 1200 },
+        }),
+      );
+
+      const result = await provider().generateImage({
+        prompt: 'put this pack on a salon counter',
+        aspectRatio: '4:5',
+        quality: 'standard',
+        startingPictures: pictures,
+      });
+
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe('https://api.openai.com/v1/images/edits');
+      const form = init?.body as FormData;
+      expect(form).toBeInstanceOf(FormData);
+      expect(form.get('model')).toBe('gpt-image-2');
+      expect(form.get('prompt')).toBe('put this pack on a salon counter');
+      expect(form.get('quality')).toBe('medium');
+      expect(form.get('size')).toMatch(/^\d+x\d+$/);
+      expect(form.has('input_fidelity')).toBe(false);
+      expect(form.has('response_format')).toBe(false);
+      const parts = form.getAll('image[]') as File[];
+      expect(parts.map((part) => [part.name, part.type])).toEqual([
+        ['picture-1.png', 'image/png'],
+        ['picture-2.jpg', 'image/jpeg'],
+      ]);
+      expect(Buffer.from(await parts[0].arrayBuffer()).toString()).toBe('png-bytes');
+      // Multipart: fetch sets the boundary itself, so no Content-Type is given.
+      expect(init?.headers).toEqual({ Authorization: 'Bearer sk-test' });
+      expect(result.images).toEqual(['data:image/jpeg;base64,CCCC']);
+    });
+
+    it('retries the size on the edits endpoint too, keeping the pictures', async () => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse({ error: { message: 'Invalid value for size' } }, 400))
+        .mockResolvedValueOnce(jsonResponse({ data: [{ b64_json: 'DDDD' }] }));
+
+      await provider().generateImage({
+        prompt: 'x',
+        aspectRatio: '9:16',
+        startingPictures: pictures,
+      });
+
+      expect(fetchMock.mock.calls[1][0]).toBe('https://api.openai.com/v1/images/edits');
+      const retried = fetchMock.mock.calls[1][1]?.body as FormData;
+      expect(retried.get('size')).toBe('1024x1536');
+      expect(retried.getAll('image[]')).toHaveLength(2);
+    });
+
+    it('says plainly when OpenAI cannot read a picture', async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse({ error: { message: 'Invalid image file or mode for image 1' } }, 400),
+      );
+
+      await expect(
+        provider().generateImage({ prompt: 'x', aspectRatio: '1:1', startingPictures: pictures }),
+      ).rejects.toThrow('could not read one of your starting pictures');
+    });
+  });
 });
 
 describe('StabilityProvider', () => {

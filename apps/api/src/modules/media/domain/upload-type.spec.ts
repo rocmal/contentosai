@@ -14,6 +14,7 @@ describe('galleryTypeForUpload', () => {
   it('refuses everything else', () => {
     expect(galleryTypeForUpload('application/pdf')).toBeNull();
     expect(galleryTypeForUpload('text/html')).toBeNull();
+    expect(galleryTypeForUpload('image/svg+xml')).toBeNull();
     expect(galleryTypeForUpload('application/octet-stream')).toBeNull();
     expect(galleryTypeForUpload(undefined)).toBeNull();
   });

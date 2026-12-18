@@ -134,7 +134,7 @@ export class MediaAssetsController {
     const type = galleryTypeForUpload(file.mimetype);
     if (!type) {
       throw new BadRequestException(
-        'Only images, videos and audio files can be added to the gallery',
+        'Only photos (JPEG, PNG, WebP, GIF), videos and audio files can be added to the gallery',
       );
     }
     const stored = await this.storageService.uploadFile(file, 'gallery');

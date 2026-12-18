@@ -1,4 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
@@ -8,10 +13,22 @@ import { MediaAssetType } from '@modules/media/domain/entities/media-asset.entit
 import { buildGenerationCacheKey } from '@shared/utils/generation-cache-key.util';
 import { CreditsService } from '@modules/credits/application/services/credits.service';
 import { CreditTransactionReason } from '@modules/credits/domain/entities/credit-transaction.entity';
-import { IMAGE_CREDIT_COST, imageCreditCost } from '@modules/credits/credits.constants';
+import {
+  IMAGE_CREDIT_COST,
+  IMAGE_STARTING_PICTURE_CREDITS,
+  imageCreditCost,
+} from '@modules/credits/credits.constants';
+import { preparePicture } from '@modules/ai/infrastructure/picture-input';
 import { ImageProviderFactory } from '../../infrastructure/image-provider.factory';
-import { ImageGenerationResult } from '../../domain/interfaces/image-provider.interface';
-import { ImageQuality } from '../../domain/image-formats';
+import {
+  ImageGenerationResult,
+  StartingPicture,
+} from '../../domain/interfaces/image-provider.interface';
+import {
+  ImageQuality,
+  MAX_STARTING_PICTURE_BYTES,
+  MAX_STARTING_PICTURES,
+} from '../../domain/image-formats';
 import { GenerateImageDto } from '../dto/generate-image.dto';
 import { friendlyAssetName } from '@modules/media/domain/friendly-name';
 
@@ -22,6 +39,8 @@ export interface ImageProviderOption {
   configured: boolean;
   recommended: boolean;
   qualities: { id: ImageQuality; label: string; credits: number }[];
+  /** Whether images can start from Gallery pictures, how many, and the extra credits per picture per image. */
+  startingPictures: { max: number; credits: number } | null;
 }
 
 const QUALITY_LABELS: Record<ImageQuality, string> = {
@@ -32,6 +51,8 @@ const QUALITY_LABELS: Record<ImageQuality, string> = {
 
 @Injectable()
 export class ImageService {
+  private readonly logger = new Logger(ImageService.name);
+
   constructor(
     private readonly providerFactory: ImageProviderFactory,
     private readonly storageService: StorageService,
@@ -48,10 +69,23 @@ export class ImageService {
     const count = dto.count ?? 1;
     const quality = dto.quality ?? 'standard';
     const saveToGallery = dto.saveToGallery ?? true;
+    const startingIds = dto.startingPictureIds ?? [];
+
+    const provider = this.providerFactory.getProvider(dto.provider);
+    // Checked and loaded before any credits are reserved, so a refused picture never costs anything.
+    if (startingIds.length > 0 && !provider.acceptsStartingPictures) {
+      throw new BadRequestException(
+        'Starting from your own picture works with OpenAI only. Choose OpenAI, or remove the pictures.',
+      );
+    }
+    const startingPictures =
+      startingIds.length > 0 ? await this.loadStartingPictures(startingIds, user) : undefined;
 
     // Only a single-image request that is going to the gallery is cacheable -
     // "the same prompt" isn't a well-defined match against a multi-image batch,
-    // and a preview is never stored, so there is nothing to find for it.
+    // and a preview is never stored, so there is nothing to find for it. The
+    // starting pictures join the key only when there are some, so keys made
+    // before pictures existed still match.
     const cacheKeyHash =
       count === 1 && saveToGallery
         ? buildGenerationCacheKey([
@@ -61,6 +95,7 @@ export class ImageService {
             dto.aspectRatio ?? dto.size,
             quality,
             dto.prompt,
+            ...(startingIds.length > 0 ? [`pictures:${startingIds.join(',')}`] : []),
           ])
         : null;
 
@@ -82,7 +117,10 @@ export class ImageService {
     // balance must block the call from ever happening, not get charged
     // retroactively for a generation the user can't afford.
     const canCharge = Boolean(user.organizationId && user.workspaceId);
-    const cost = imageCreditCost(dto.provider, quality) * count;
+    const cost =
+      (imageCreditCost(dto.provider, quality) +
+        startingIds.length * IMAGE_STARTING_PICTURE_CREDITS) *
+      count;
     if (canCharge) {
       await this.creditsService.reserve({
         organizationId: user.organizationId!,
@@ -93,7 +131,6 @@ export class ImageService {
       });
     }
 
-    const provider = this.providerFactory.getProvider(dto.provider);
     let result: ImageGenerationResult;
     try {
       result = await provider.generateImage({
@@ -103,6 +140,7 @@ export class ImageService {
         aspectRatio: dto.aspectRatio,
         quality,
         count: dto.count,
+        startingPictures,
       });
     } catch (err) {
       if (canCharge) {
@@ -200,9 +238,53 @@ export class ImageService {
           configured: configured('openai'),
           recommended: true,
           qualities: tiers('openai'),
+          startingPictures: {
+            max: MAX_STARTING_PICTURES,
+            credits: IMAGE_STARTING_PICTURE_CREDITS,
+          },
         },
       ],
     };
+  }
+
+  /**
+   * The starting pictures, by Gallery id, from the caller's own workspace only (another workspace's id answers 404,
+   * like a missing one) - never from an address the browser sends. PNG, JPEG and WebP go as they are; a GIF becomes
+   * a PNG of its first frame.
+   */
+  private async loadStartingPictures(
+    ids: string[],
+    user: AuthenticatedUser,
+  ): Promise<StartingPicture[]> {
+    const pictures: StartingPicture[] = [];
+    for (const id of ids) {
+      // One at a time on purpose: at most four, and it keeps at most one file in memory twice.
+      // eslint-disable-next-line no-await-in-loop
+      const asset = await this.mediaAssetsService.findForActor(id, user);
+      if (asset.type !== MediaAssetType.IMAGE) {
+        throw new BadRequestException(
+          `"${asset.fileName}" is not a picture. Only pictures can be a starting point.`,
+        );
+      }
+      if (asset.sizeBytes > MAX_STARTING_PICTURE_BYTES) {
+        throw new BadRequestException(`"${asset.fileName}" is too large (over 25 MB).`);
+      }
+      let bytes: Buffer;
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        bytes = await this.storageService.readFile(asset.storageKey);
+      } catch (err) {
+        this.logger.error(
+          `Could not read starting picture ${asset.id} (${asset.storageKey}): ${(err as Error).message}`,
+        );
+        throw new ServiceUnavailableException(
+          `Could not open "${asset.fileName}" just now. Please try again - no credits were used.`,
+        );
+      }
+      const { image } = preparePicture(bytes);
+      pictures.push({ mimeType: image.mimeType, data: Buffer.from(image.base64, 'base64') });
+    }
+    return pictures;
   }
 
   /** Image providers return either a data: URI or a (sometimes short-lived)

@@ -14,7 +14,9 @@ import {
   Search,
   Send,
   Trash2,
+  Upload,
   Users,
+  Wand2,
   X,
   Youtube,
 } from 'lucide-react';
@@ -37,6 +39,7 @@ import {
   takeGallerySearch,
 } from '../../lib/reuse';
 import { openPostComposer, openYouTubeUpload } from '../../lib/socialPosts';
+import { describeSkipped, GALLERY_UPLOAD_ACCEPT, uploadFilesToGallery } from '../../lib/galleryUpload';
 
 interface MediaLibraryViewProps {
   onNavigate: (view: ViewType) => void;
@@ -108,6 +111,13 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({ onNavigate }
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const requestRef = useRef(0);
+  // Upload (button or files dropped on the page).
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+  const [uploadNote, setUploadNote] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  // dragenter/dragleave fire for every child element; counting them tells when the drag really left the page.
+  const dragDepth = useRef(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput), 350);
@@ -247,6 +257,46 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({ onNavigate }
 
   const canCreateAgain = (item: LibraryItem) => Boolean(studioForType(item.type) && item.prompt);
 
+  /** Opens Image Studio with this picture as its starting point. */
+  const openInImageStudio = (item: LibraryItem) => {
+    requestReuse({ studio: 'image', prompt: '', pictures: [{ id: item.id, url: item.url, name: item.fileName }] });
+    onNavigate(STUDIO_VIEW.image);
+  };
+
+  /** Photos, videos and audio into the Gallery, one at a time, with progress; what cannot go in is listed. */
+  const handleUpload = async (fileList: FileList | File[] | null) => {
+    const files = Array.from(fileList ?? []);
+    if (files.length === 0 || uploadProgress) return;
+    setUploadNote(null);
+    setError(null);
+    setUploadProgress({ done: 0, total: files.length });
+    const room = usage ? Math.max(0, usage.max - usage.count) : null;
+    const { uploaded, skipped } = await uploadFilesToGallery(files, {
+      room,
+      onProgress: (done, total) => setUploadProgress({ done, total }),
+    });
+    setUploadProgress(null);
+    const parts: string[] = [];
+    if (uploaded.length > 0) {
+      parts.push(`${uploaded.length} file${uploaded.length === 1 ? '' : 's'} added to your Gallery.`);
+    }
+    if (skipped.length > 0) {
+      parts.push(describeSkipped(skipped));
+      if (skipped.some((s) => s.reason === 'your Gallery is full') && usage) {
+        parts.push(`The Gallery holds ${usage.max} pictures and videos per person - delete some to make room.`);
+      }
+    }
+    setUploadNote({ tone: skipped.length > 0 ? 'warn' : 'ok', text: parts.join(' ') });
+    if (uploaded.length > 0) {
+      // Uploads are not creations, so the history tab would not show them.
+      if (tab === 'history') setTab('mine');
+      else void load();
+      getGalleryUsage().then(setUsage).catch(() => undefined);
+    }
+  };
+
+  const dragHasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+
   /** Images and videos can go straight into a social post. */
   const canPost = (item: LibraryItem) => item.type === 'image' || item.type === 'video' || item.type === 'character';
 
@@ -278,7 +328,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({ onNavigate }
         ? 'Nothing created yet. Make something in a studio and it will be listed here.'
         : tab === 'team'
           ? 'Your team has not saved anything yet.'
-          : 'Nothing saved yet. Generate something in a studio and save it to see it here.';
+          : 'Nothing saved yet. Generate something in a studio and save it, or upload your own photos and videos (Upload, or drop files here).';
 
   const actionButton =
     'inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-all';
@@ -360,7 +410,41 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({ onNavigate }
     );
 
   return (
-    <div className="space-y-5 pb-16 animate-in fade-in duration-200">
+    <div
+      className="relative space-y-5 pb-16 animate-in fade-in duration-200"
+      onDragEnter={(e) => {
+        if (!dragHasFiles(e)) return;
+        e.preventDefault();
+        dragDepth.current += 1;
+        setIsDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (!dragHasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }}
+      onDragLeave={(e) => {
+        if (!dragHasFiles(e)) return;
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setIsDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!dragHasFiles(e)) return;
+        e.preventDefault();
+        dragDepth.current = 0;
+        setIsDragging(false);
+        void handleUpload(e.dataTransfer.files);
+      }}
+    >
+      {isDragging && (
+        <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-blue-500 bg-blue-50/90 dark:bg-slate-900/90">
+          <div className="text-center space-y-1">
+            <Upload className="w-7 h-7 text-blue-600 mx-auto" />
+            <p className="text-sm font-bold text-blue-700 dark:text-blue-300">Drop to add to your Gallery</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Photos, videos and audio, up to 25 MB each</p>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 w-fit">
         {TABS.map((t) => {
@@ -423,11 +507,49 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({ onNavigate }
         <button type="button" onClick={() => void load()} className={actionButton} title="Refresh">
           <RefreshCw className="w-3 h-3" /> Refresh
         </button>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploadProgress !== null}
+          title="Add your own photos, videos or audio (or drop files on this page)"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-70"
+        >
+          {uploadProgress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+          {uploadProgress
+            ? `Uploading ${Math.min(uploadProgress.done + 1, uploadProgress.total)} of ${uploadProgress.total}...`
+            : 'Upload'}
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept={GALLERY_UPLOAD_ACCEPT}
+          className="hidden"
+          onChange={(e) => {
+            void handleUpload(e.target.files);
+            e.target.value = '';
+          }}
+        />
       </div>
 
       {error && (
         <div className="p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 text-xs text-red-600 dark:text-red-400 break-words">
           {error}
+        </div>
+      )}
+
+      {uploadNote && (
+        <div
+          className={`flex items-start gap-2 p-3 rounded-xl border text-xs break-words ${
+            uploadNote.tone === 'ok'
+              ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-900/40 text-emerald-700 dark:text-emerald-300'
+              : 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900/40 text-amber-700 dark:text-amber-300'
+          }`}
+        >
+          <p className="flex-1 min-w-0">{uploadNote.text}</p>
+          <button type="button" onClick={() => setUploadNote(null)} aria-label="Close" className="shrink-0 opacity-70 hover:opacity-100">
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -570,6 +692,17 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({ onNavigate }
                       <RefreshCw className="w-3 h-3" /> Create again
                     </button>
                   )}
+                  {item.type === 'image' && (
+                    <button
+                      type="button"
+                      onClick={() => openInImageStudio(item)}
+                      className={`${actionButton} !px-2`}
+                      title="Make new pictures from this one in Image Studio"
+                      aria-label={`Use ${item.fileName} in Image Studio`}
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleDownload(item)}
@@ -695,6 +828,16 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({ onNavigate }
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-500"
                   >
                     <RefreshCw className="w-3.5 h-3.5" /> Create again in {STUDIO_LABEL[studioForType(preview.type)!]}
+                  </button>
+                )}
+                {preview.type === 'image' && (
+                  <button
+                    type="button"
+                    onClick={() => openInImageStudio(preview)}
+                    title="Make new pictures from this one: same product, new scene"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-500"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" /> Use in Image Studio
                   </button>
                 )}
                 {canPost(preview) && (

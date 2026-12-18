@@ -1,15 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
   Download,
   Eye,
   FolderCheck,
+  FolderOpen,
   Image as ImageIcon,
   Loader2,
   RefreshCw,
   Send,
   Sparkles,
+  Upload,
   Wand2,
   X,
 } from 'lucide-react';
@@ -24,10 +26,19 @@ import {
   renderTargetBlob,
 } from '../../lib/imagePlatforms';
 import { OutOfCreditsNotice } from '../OutOfCreditsNotice';
-import { IMAGE_COMPOSITION_NOTE, IMAGE_NO_TEXT_NOTE, takeReuse } from '../../lib/reuse';
+import {
+  IMAGE_COMPOSITION_NOTE,
+  IMAGE_KEEP_PICTURE_NO_NEW_TEXT_NOTE,
+  IMAGE_KEEP_PICTURE_NOTE,
+  IMAGE_NO_TEXT_NOTE,
+  ReusePicture,
+  takeReuse,
+} from '../../lib/reuse';
 import { openPostComposer } from '../../lib/socialPosts';
 import { cleanImprovedPrompt, improvePromptRequest } from '../../lib/improvePrompt';
 import { useTextHistory } from '../../lib/useTextHistory';
+import { GalleryPicturePicker } from '../GalleryPicturePicker';
+import { describeSkipped, STARTING_PICTURE_ACCEPT, uploadFilesToGallery } from '../../lib/galleryUpload';
 
 interface ImageStudioViewProps {
   onNavigate: (view: ViewType) => void;
@@ -54,9 +65,26 @@ function describeError(err: unknown): string {
   return err instanceof api.ApiError ? err.message : 'Could not reach the Lumora API. Is the backend running?';
 }
 
+/** The most starting pictures before the server's options arrive (the server's own limit is MAX_STARTING_PICTURES). */
+const DEFAULT_MAX_PICTURES = 4;
+
+function isReusePicture(value: unknown): value is ReusePicture {
+  const p = value as ReusePicture | null;
+  return Boolean(p && typeof p.id === 'string' && typeof p.url === 'string' && typeof p.name === 'string');
+}
+
 export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) => {
-  // Opened from the Gallery's "Create again": start with that prompt.
-  const [prompt, setPrompt] = useState(() => takeReuse('image')?.prompt ?? '');
+  // Opened from the Gallery's "Create again" (a prompt) or "Use in Image Studio" (a starting picture).
+  const [reuse] = useState(() => takeReuse('image'));
+  const [prompt, setPrompt] = useState(() => reuse?.prompt ?? '');
+  /** Gallery pictures the new image starts from: kept, and changed only where the prompt says. */
+  const [pictures, setPictures] = useState<ReusePicture[]>(() =>
+    (reuse?.pictures ?? []).filter(isReusePicture).slice(0, DEFAULT_MAX_PICTURES),
+  );
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [isUploadingPictures, setIsUploadingPictures] = useState(false);
+  const [pictureError, setPictureError] = useState<string | null>(null);
+  const pictureFileRef = useRef<HTMLInputElement>(null);
   const [noText, setNoText] = useState(true);
   const [isImproving, setIsImproving] = useState(false);
   const [improveError, setImproveError] = useState<string | null>(null);
@@ -100,6 +128,11 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
 
   const providerOption = options?.find((p) => p.id === provider) ?? null;
   const tierCredits = providerOption?.qualities.find((q) => q.id === quality)?.credits ?? null;
+  const startingOption = providerOption?.startingPictures ?? null;
+  const maxPictures = startingOption?.max ?? DEFAULT_MAX_PICTURES;
+  const pictureCredits = startingOption ? pictures.length * startingOption.credits : 0;
+  // Pictures chosen, but the chosen vendor cannot start from one (only OpenAI can).
+  const picturesUnsupported = pictures.length > 0 && providerOption !== null && startingOption === null;
 
   // Keep the quality valid for the chosen vendor (Stability has no Draft tier).
   useEffect(() => {
@@ -113,7 +146,7 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
   const missingRatios = ratios.filter((r) => results[r]?.state !== 'done' && results[r]?.state !== 'loading');
   const hasAnyResult = ratios.some((r) => results[r]?.state === 'done');
 
-  const costFor = (count: number) => (tierCredits === null ? null : tierCredits * count);
+  const costFor = (count: number) => (tierCredits === null ? null : (tierCredits + pictureCredits) * count);
   const insufficient = (cost: number | null) =>
     cost !== null && typeof balance === 'number' && cost > balance;
 
@@ -141,7 +174,50 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
     }
   };
 
-  const fullPrompt = () => [prompt.trim(), COMPOSITION_NOTE, noText ? NO_TEXT_NOTE : ''].filter(Boolean).join(' ');
+  // With starting pictures the "no text" note would make the AI wipe the lettering off the packs, so it asks to keep
+  // the pictures as they are and (when ticked) to add no new text instead.
+  const fullPrompt = () =>
+    [
+      prompt.trim(),
+      COMPOSITION_NOTE,
+      ...(pictures.length > 0
+        ? [IMAGE_KEEP_PICTURE_NOTE, noText ? IMAGE_KEEP_PICTURE_NO_NEW_TEXT_NOTE : '']
+        : [noText ? NO_TEXT_NOTE : '']),
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+  const addPictures = (added: ReusePicture[]) => {
+    setPictureError(null);
+    setPictures((prev) => {
+      const fresh = added.filter((p) => !prev.some((q) => q.id === p.id));
+      return [...prev, ...fresh].slice(0, maxPictures);
+    });
+  };
+
+  const removePicture = (id: string) => setPictures((prev) => prev.filter((p) => p.id !== id));
+
+  /** "Upload from computer": the files go into the Gallery first (the server only ever reads a picture from there). */
+  const uploadPictures = async (fileList: FileList | null) => {
+    const files = Array.from(fileList ?? []);
+    if (files.length === 0) return;
+    const free = maxPictures - pictures.length;
+    setPictureError(null);
+    setIsUploadingPictures(true);
+    try {
+      const { uploaded, skipped } = await uploadFilesToGallery(files.slice(0, free), {
+        room: null,
+        accept: ['image'],
+      });
+      addPictures(uploaded.map((asset) => ({ id: asset.id, url: asset.url, name: asset.fileName })));
+      const notes: string[] = [];
+      if (files.length > free) notes.push(`Only ${maxPictures} pictures can be used at once.`);
+      if (skipped.length > 0) notes.push(describeSkipped(skipped));
+      if (notes.length > 0) setPictureError(notes.join(' '));
+    } finally {
+      setIsUploadingPictures(false);
+    }
+  };
 
   const runRatio = async (ratio: api.ImageAspectRatio): Promise<number> => {
     setResults((prev) => ({ ...prev, [ratio]: { state: 'loading' } }));
@@ -153,6 +229,7 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
         aspectRatio: ratio,
         count: 1,
         saveToGallery: false,
+        ...(pictures.length > 0 ? { startingPictureIds: pictures.map((p) => p.id) } : {}),
       });
       const image = result.images[0];
       if (!image) throw new api.ApiError(502, 'The provider returned no image.');
@@ -251,6 +328,8 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
   const generateCost = costFor(generateCount);
   const canGenerate =
     !isGenerating &&
+    !isUploadingPictures &&
+    !picturesUnsupported &&
     Boolean(provider && providerOption?.configured) &&
     prompt.trim().length > 0 &&
     ratios.length > 0 &&
@@ -268,7 +347,7 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl">
           Describe an image once, pick where it will be posted, and get a correctly sized version for each platform.
-          Preview first, then save the ones you like to your gallery.
+          Start from your own product photo if you like. Preview first, then save the ones you like to your gallery.
         </p>
         <div className="text-right">
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Credits</p>
@@ -283,8 +362,88 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
         <div className="space-y-4">
           <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
             <div>
+              <label className="block text-xs font-bold text-slate-900 dark:text-white">
+                Start from your own picture <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <p className="text-[10px] text-slate-400 mt-0.5 mb-2">
+                A product photo or your logo. The AI keeps it and changes only what you describe below
+                {startingOption ? ` (+${startingOption.credits} credits per picture, per image)` : ''}.
+              </p>
+              {pictures.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {pictures.map((p) => (
+                    <div
+                      key={p.id}
+                      className="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                      title={p.name}
+                    >
+                      <img src={p.url} alt={p.name} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => removePicture(p.id)}
+                        aria-label={`Remove ${p.name}`}
+                        className="absolute top-0.5 right-0.5 p-0.5 rounded-md bg-black/60 text-white hover:bg-red-600"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {pictures.length < maxPictures && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPickerOpen(true)}
+                    disabled={isUploadingPictures}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" /> Choose from Gallery
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => pictureFileRef.current?.click()}
+                    disabled={isUploadingPictures}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    {isUploadingPictures ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    {isUploadingPictures ? 'Uploading...' : 'Upload from computer'}
+                  </button>
+                  <input
+                    ref={pictureFileRef}
+                    type="file"
+                    accept={STARTING_PICTURE_ACCEPT}
+                    multiple={maxPictures - pictures.length > 1}
+                    className="hidden"
+                    onChange={(e) => {
+                      void uploadPictures(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+              )}
+              {pictures.length > 0 && (
+                <p className="mt-2 text-[10px] text-slate-400">
+                  Uploaded pictures are kept in your Gallery, so you can use them again.
+                </p>
+              )}
+              {pictureError && <p className="mt-1 text-[11px] text-amber-600 break-words">{pictureError}</p>}
+              {picturesUnsupported && (
+                <p className="mt-1 text-[11px] text-amber-600">
+                  This AI provider cannot start from a picture. Choose OpenAI, or remove the pictures.
+                </p>
+              )}
+            </div>
+
+            <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-bold text-slate-900 dark:text-white">What should the image show?</label>
+                <label className="block text-xs font-bold text-slate-900 dark:text-white">
+                  {pictures.length > 0 ? 'What should the new picture show?' : 'What should the image show?'}
+                </label>
                 <div className="flex items-center gap-3">
                   <VoiceInputButton
                     onText={(spoken) => setPrompt((prev) => appendSpoken(prev, spoken))}
@@ -326,18 +485,25 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={promptHistory.onKeyDown}
                 maxLength={1500}
-                placeholder="e.g. A happy Indian family planning their child's future at home, warm morning light, natural photo style"
+                placeholder={
+                  pictures.length > 0
+                    ? 'e.g. Put this pack on a bridal salon counter with marigold flowers and warm evening light'
+                    : "e.g. A happy Indian family planning their child's future at home, warm morning light, natural photo style"
+                }
                 className="w-full text-xs p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:border-blue-500"
               />
               <label className="mt-2 flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
                 <input type="checkbox" checked={noText} onChange={(e) => setNoText(e.target.checked)} />
-                No text in the image (recommended - add your wording in a design tool)
+                {pictures.length > 0
+                  ? "Don't add any new text (the writing on your products is kept)"
+                  : 'No text in the image (recommended - add your wording in a design tool)'}
               </label>
               {improveError && <p className="mt-1 text-[11px] text-red-500">{improveError}</p>}
               {noText && WANTS_TEXT.test(prompt) && (
                 <p className="mt-1 text-[11px] text-amber-600">
-                  Your idea mentions text (card, poster, number...). With "No text" ticked the image will have none -
-                  untick it to let the picture include your wording. Check spelling and numbers before posting.
+                  {pictures.length > 0
+                    ? 'Your idea mentions text (card, poster, number...). With "Don\'t add any new text" ticked the AI adds none of your wording - untick it to let the picture include it. Check spelling and numbers before posting.'
+                    : 'Your idea mentions text (card, poster, number...). With "No text" ticked the image will have none - untick it to let the picture include your wording. Check spelling and numbers before posting.'}
                 </p>
               )}
             </div>
@@ -444,6 +610,12 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
                 {generateCost === null ? 'Choose a provider to see the cost' : `${generateCost} credits for this run`}
                 {typeof balance === 'number' && generateCost !== null ? ` (you have ${balance.toLocaleString()})` : ''}
               </p>
+              {pictureCredits > 0 && (
+                <p>
+                  Includes {pictureCredits} credits per image for your {pictures.length} starting picture
+                  {pictures.length === 1 ? '' : 's'}.
+                </p>
+              )}
               <p className="text-slate-400">Credits are used when an image is generated, and refunded if it fails.</p>
             </div>
 
@@ -624,10 +796,21 @@ export const ImageStudioView: React.FC<ImageStudioViewProps> = ({ onNavigate }) 
             <p className="text-[10px] text-slate-400">
               Created with {firstDone?.model ?? providerOption.label}. AI images can contain mistakes - check faces, hands and any
               text before posting.
+              {pictures.length > 0 &&
+                ' Compare the pack, logo and small print with your original photo: the AI can redraw lettering slightly differently.'}
             </p>
           )}
         </div>
       </div>
+
+      {isPickerOpen && (
+        <GalleryPicturePicker
+          max={maxPictures - pictures.length}
+          alreadyPicked={pictures.map((p) => p.id)}
+          onClose={() => setIsPickerOpen(false)}
+          onPick={addPictures}
+        />
+      )}
 
       {/* Full-size preview, shown exactly as it will be saved */}
       {previewTarget && previewImage && (

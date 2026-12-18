@@ -1315,6 +1315,8 @@ export async function generateImage(input: {
   count?: number;
   /** false = preview only: images come back inline and nothing is stored in the gallery. */
   saveToGallery?: boolean;
+  /** Gallery pictures to start from (kept as they are; the prompt says what to change). */
+  startingPictureIds?: string[];
 }): Promise<ImageGenerationResult> {
   return apiRequest<ImageGenerationResult>('/image/generate', {
     method: 'POST',
@@ -1330,6 +1332,8 @@ export interface ImageProviderOption {
   configured: boolean;
   recommended: boolean;
   qualities: { id: ImageQuality; label: string; credits: number }[];
+  /** Whether an image can start from Gallery pictures: how many, and the extra credits per picture per image. */
+  startingPictures: { max: number; credits: number } | null;
 }
 
 /** The vendors Image Studio offers, whether each is configured, and the credits per quality tier. */

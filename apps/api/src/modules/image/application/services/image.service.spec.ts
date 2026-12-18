@@ -1,11 +1,16 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
+import { buildGenerationCacheKey } from '@shared/utils/generation-cache-key.util';
 import { ImageService } from './image.service';
 import {
   IMAGE_ASPECT_RATIOS,
   nearestStandardOpenAiSize,
   openAiSizeFor,
 } from '../../domain/image-formats';
-import { imageCreditCost } from '@modules/credits/credits.constants';
+import {
+  IMAGE_STARTING_PICTURE_CREDITS,
+  imageCreditCost,
+} from '@modules/credits/credits.constants';
 
 const user: AuthenticatedUser = {
   id: 'u1',
@@ -18,6 +23,27 @@ const user: AuthenticatedUser = {
 
 const JPEG_DATA_URI = `data:image/jpeg;base64,${Buffer.from('fake-image-bytes').toString('base64')}`;
 
+/** The first 24 bytes of a PNG: signature, then the IHDR chunk with a 1024 x 1024 size. */
+const PNG_BYTES = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]),
+  Buffer.from('IHDR'),
+  Buffer.from([0, 0, 4, 0, 0, 0, 4, 0]),
+]);
+const PICTURE_ID = '4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+const LOGO_ID = '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d';
+
+function galleryItem(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    fileName: `${id}.png`,
+    storageKey: `gallery/${id}.png`,
+    type: 'image',
+    sizeBytes: PNG_BYTES.length,
+    workspaceId: 'ws-1',
+    ...overrides,
+  };
+}
+
 function makeService(
   providerResult: unknown = {
     provider: 'openai',
@@ -25,6 +51,7 @@ function makeService(
     status: 'completed',
     images: [JPEG_DATA_URI],
   },
+  acceptsStartingPictures = true,
 ) {
   const generateImage = jest.fn().mockResolvedValue(providerResult);
   const credits = {
@@ -33,14 +60,16 @@ function makeService(
   };
   const storage = {
     uploadFile: jest.fn().mockResolvedValue({ key: 'k', url: 'https://cdn/x.jpg' }),
+    readFile: jest.fn().mockResolvedValue(PNG_BYTES),
   };
   const media = {
     findCached: jest.fn().mockResolvedValue(null),
     saveGenerated: jest.fn().mockResolvedValue(undefined),
+    findForActor: jest.fn((id: string) => Promise.resolve(galleryItem(id))),
   };
   const service = new ImageService(
     {
-      getProvider: () => ({ name: 'openai', generateImage }),
+      getProvider: () => ({ name: 'openai', acceptsStartingPictures, generateImage }),
       listProviders: () => ['openai', 'stability'],
     } as never,
     storage as never,
@@ -161,6 +190,94 @@ describe('ImageService.generateImage', () => {
     expect(openai.configured).toBe(true);
     expect(openai.recommended).toBe(true);
     expect(openai.qualities.map((q) => q.credits)).toEqual([2, 13, 50]);
+    expect(openai.startingPictures).toEqual({ max: 4, credits: IMAGE_STARTING_PICTURE_CREDITS });
     expect(providers.map((p) => p.id)).toEqual(['openai']);
+  });
+});
+
+describe('ImageService.generateImage with starting pictures', () => {
+  it('reads each picture from the caller’s Gallery, passes it on, and charges for each one', async () => {
+    const { service, generateImage, credits, media, storage } = makeService();
+
+    await service.generateImage(
+      {
+        prompt: 'put this pack on a salon counter',
+        provider: 'openai',
+        quality: 'standard',
+        aspectRatio: '4:5',
+        saveToGallery: false,
+        startingPictureIds: [PICTURE_ID, LOGO_ID],
+      },
+      user,
+    );
+
+    expect(media.findForActor).toHaveBeenCalledWith(PICTURE_ID, user);
+    expect(media.findForActor).toHaveBeenCalledWith(LOGO_ID, user);
+    expect(storage.readFile).toHaveBeenCalledWith(`gallery/${PICTURE_ID}.png`);
+    const sent = generateImage.mock.calls[0][0];
+    expect(sent.startingPictures).toHaveLength(2);
+    expect(sent.startingPictures[0].mimeType).toBe('image/png');
+    expect(Buffer.compare(sent.startingPictures[0].data, PNG_BYTES)).toBe(0);
+    expect(credits.reserve).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 13 + 2 * IMAGE_STARTING_PICTURE_CREDITS }),
+    );
+  });
+
+  it('refuses a video as a starting picture before charging anything', async () => {
+    const { service, generateImage, credits, media } = makeService();
+    media.findForActor.mockResolvedValueOnce(
+      galleryItem(PICTURE_ID, { type: 'video', fileName: 'clip.mp4' }) as never,
+    );
+
+    await expect(
+      service.generateImage(
+        { prompt: 'x', provider: 'openai', startingPictureIds: [PICTURE_ID] },
+        user,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(credits.reserve).not.toHaveBeenCalled();
+    expect(generateImage).not.toHaveBeenCalled();
+  });
+
+  it('a picture from another workspace is not found, and nothing is charged', async () => {
+    const { service, credits, media } = makeService();
+    media.findForActor.mockRejectedValueOnce(new NotFoundException('not found'));
+
+    await expect(
+      service.generateImage(
+        { prompt: 'x', provider: 'openai', startingPictureIds: [PICTURE_ID] },
+        user,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(credits.reserve).not.toHaveBeenCalled();
+  });
+
+  it('refuses pictures for a provider that cannot start from one', async () => {
+    const { service, credits, media } = makeService(undefined, false);
+
+    await expect(
+      service.generateImage(
+        { prompt: 'x', provider: 'stability', startingPictureIds: [PICTURE_ID] },
+        user,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(media.findForActor).not.toHaveBeenCalled();
+    expect(credits.reserve).not.toHaveBeenCalled();
+  });
+
+  it('keeps the cache key of a plain prompt unchanged, and a picture gives a different one', async () => {
+    const { service, media } = makeService();
+
+    await service.generateImage({ prompt: 'a cat', provider: 'openai' }, user);
+    await service.generateImage(
+      { prompt: 'a cat', provider: 'openai', startingPictureIds: [PICTURE_ID] },
+      user,
+    );
+
+    const [plainKey, pictureKey] = media.findCached.mock.calls.map((call) => call[1]);
+    expect(plainKey).toBe(
+      buildGenerationCacheKey(['image', 'openai', undefined, undefined, 'standard', 'a cat']),
+    );
+    expect(pictureKey).not.toBe(plainKey);
   });
 });

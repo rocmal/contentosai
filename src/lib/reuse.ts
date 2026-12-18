@@ -3,9 +3,18 @@ import type { MediaAssetType } from './api';
 /** Which studio a saved item came from, so "Create again" can open the right one. */
 export type ReuseStudio = 'image' | 'video' | 'voice';
 
+/** A Gallery picture handed to Image Studio to start from. */
+export interface ReusePicture {
+  id: string;
+  url: string;
+  name: string;
+}
+
 export interface ReuseRequest {
   studio: ReuseStudio;
   prompt: string;
+  /** Image Studio only: Gallery pictures to start from (the Gallery's "Use in Image Studio"). */
+  pictures?: ReusePicture[];
 }
 
 const STORAGE_KEY = 'lumora.reuse';
@@ -15,6 +24,11 @@ const STORAGE_KEY = 'lumora.reuse';
 export const IMAGE_COMPOSITION_NOTE =
   'Keep the main subject centred with generous empty margin around it, so the picture still works when it is trimmed for different social platforms.';
 export const IMAGE_NO_TEXT_NOTE = 'Do not include any text, letters, numbers, logos or watermarks in the image.';
+// Sent instead of the "no text" note when the image starts from the person's own pictures: the products and the
+// lettering on their packs must stay exactly as they are (the plain note made the AI wipe pack labels).
+export const IMAGE_KEEP_PICTURE_NOTE =
+  'Keep the products and people from the starting pictures exactly as they are: same shape, colours, logo and every letter printed on the pack. Change only what the request asks for.';
+export const IMAGE_KEEP_PICTURE_NO_NEW_TEXT_NOTE = 'Do not add any new text, captions, numbers or watermarks.';
 
 export const VIDEO_STYLE_SUFFIXES = {
   cinematic: 'cinematic style, dramatic lighting, shallow depth of field, film grain',
@@ -46,7 +60,11 @@ export const STUDIO_LABEL: Record<ReuseStudio, string> = {
 export function cleanPrompt(studio: ReuseStudio, saved: string): string {
   let text = saved.trim();
   if (studio === 'image') {
-    text = text.replace(IMAGE_COMPOSITION_NOTE, '').replace(IMAGE_NO_TEXT_NOTE, '');
+    text = text
+      .replace(IMAGE_COMPOSITION_NOTE, '')
+      .replace(IMAGE_NO_TEXT_NOTE, '')
+      .replace(IMAGE_KEEP_PICTURE_NOTE, '')
+      .replace(IMAGE_KEEP_PICTURE_NO_NEW_TEXT_NOTE, '');
   } else if (studio === 'video') {
     for (const suffix of [...Object.values(VIDEO_STYLE_SUFFIXES), ...RETIRED_VIDEO_STYLE_SUFFIXES]) {
       if (text.endsWith(`, ${suffix}`)) {

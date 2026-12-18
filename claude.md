@@ -131,6 +131,16 @@ Search, type filter, rename (keeps file extension), download, delete, preview, *
   "lumora-video-1760882400000") become the prompt-based name or "<Type> <date> <time>". Dates and times are India time
   (`NAME_TIME_ZONE`; the servers run on UTC). Migration 20261019000002 renamed the existing ones; names people typed are never touched.
 - Cards: the picture opens the preview, so a card has one row: Create again, Download, and a delete icon that asks first.
+- **Upload** (2026-12-18; until then the Gallery could not add a file): an Upload button and dropping files anywhere on the
+  page (`src/lib/galleryUpload.ts`, one file at a time to `POST /media/upload`): JPEG/PNG/WebP/GIF, video, audio, 25 MB
+  each, and the 100-per-person cap (`MAX_GALLERY_MEDIA_PER_USER`, 409 when full) - skipped files are listed with the
+  reason. Picture cards and the preview have **Use in Image Studio** (the wand), which opens Image Studio with that
+  picture as its starting picture (`requestReuse` with `pictures`).
+- **Stored file names (security fix 2026-12-18):** files used to keep the uploader's extension, and `POST /storage/upload`
+  took any type, so an `.html` or `.svg` saved there was served from lumoraos.in and could run script on our domain (where
+  the sign-in token sits in localStorage). `storedExtension` (`storage.service.ts`) keeps only a media/document allowlist
+  and stores everything else as `.bin` (served as a download); Gallery uploads also refuse SVG (`galleryTypeForUpload`).
+  Files stored before the fix keep their names: check the server's `uploads` folder for `.htm*`, `.svg`, `.js`, `.xml`.
 
 ### Studios
 
@@ -167,6 +177,17 @@ Search, type filter, rename (keeps file extension), download, delete, preview, *
   price - credits are per started 10 s, so up to 10 s is 180 and 15 s is 360. The phone app still makes 8 s.
 - **Image Studio:** OpenAI gpt-image-2 only (picker hidden); platform sizes FB/IG/YouTube/LinkedIn/WhatsApp (X and Pinterest removed);
   Improve with AI; mic dictation; "No text" default with a warning when the prompt asks for text.
+  **Start from your own picture** (2026-12-18): up to 4 Gallery pictures (`MAX_STARTING_PICTURES`), chosen in
+  `src/components/GalleryPicturePicker.tsx` or uploaded from the computer (they go to the Gallery first), sent as
+  `startingPictureIds`. The server loads them only by Gallery id in the caller's workspace (`findForActor`, 404 across
+  customers; a video or a file over 25 MB is refused before any charge), turns a GIF into PNG (`preparePicture`) and sends
+  them to OpenAI's `/v1/images/edits` as `image[]` parts (no `input_fidelity`: OpenAI says to omit it for GPT Image 2). Each
+  picture adds `IMAGE_STARTING_PICTURE_CREDITS` = 5 per image (OpenAI publishes no input-image price; the log line "Image
+  from N starting picture(s): X image input tokens" gives the real count - check it and adjust). Pictures join the cache
+  key, so a plain prompt's key is unchanged. With pictures the prompt gets "keep the products as they are" notes instead
+  of the "no text" note, which would wipe the lettering on a pack (`IMAGE_KEEP_PICTURE_NOTE` in `reuse.ts`; `cleanPrompt`
+  strips them). Only OpenAI takes pictures (`acceptsStartingPictures`; `/image/options` says so per provider).
+  **OpenAI shuts gpt-image-2 down on 2027-02-10**: set `OPENAI_IMAGE_MODEL` to its successor before then.
 - **Google retired Veo 3.1 Fast (preview) on 2026-10-22** and every prompt video failed with "temporarily unavailable on our side"
   until 2026-11-12, when `veo.provider.ts` moved to **Gemini Omni 1.2 Flash** (`POST /v1beta/interactions` with
   `background: true`, polled by id, the clip read from the interaction; 3-15 s, 16:9 or 9:16, sound included, about
@@ -265,11 +286,14 @@ still accepts the other platforms. The Calendar and LinkedIn Posts refresh thems
   `<`/`>` stripped; Google errors made readable (`youtubeFailureMessage`). Connect can return to the page
   (`?returnTo=youtube-posts`, allow-listed). Deploy applies the variable `YOUTUBE_REDIRECT_URI`; ops-check prints it.
   The workspace was already connected to the channel "Navish is cricketer player" (owner: keep it), but from a
-  different Google client: the live server has NO Google client (GOOGLE_CLIENT_ID/SECRET unset; Sign in with Google
-  sends client_id=not-configured), so the check says "not set up on this server" and the channel must be reconnected
-  once the client is set. Owner still has to: set GOOGLE_CLIENT_SECRET (secret) and GOOGLE_CLIENT_ID (variable),
-  enable YouTube Data API v3, add the two scopes, publish the consent screen (Testing ends sign-ins after 7 days),
-  add the redirect URI to the OAuth client, set the GitHub variable, and apply for YouTube's API audit - until then
+  different Google client, so it must be reconnected. Since 2026-11-23 the server has a Google client (project
+  1079469642724; GOOGLE_CLIENT_ID from either GitHub tab, the secret only from Secrets, YOUTUBE_REDIRECT_URI optional),
+  but the secret in GitHub was not that client's: Google's sign-in starts, then the code swap fails with
+  "invalid_client". ops-check now tests the pair ("google client id + secret: match / DO NOT MATCH"), the YouTube
+  check says "not set up correctly on our side" instead of "reconnect" when Google refuses our client, and the
+  connect never shows Google's raw error. Owner still has to: put a secret of the same client in the Secrets tab,
+  enable YouTube Data API v3 in that project, add the two scopes, publish the consent screen (Testing ends sign-ins
+  after 7 days), and apply for YouTube's API audit - until then
   YouTube locks uploads to private. Privacy Policy/Terms cover YouTube (Limited Use, YouTube ToS, revoke link).
   The phone app has no YouTube upload yet.
 - **LinkedIn version pins:** both of the owner's first posts (21 and 23 Oct 2026) failed with "Requested version
@@ -440,6 +464,10 @@ events, analytics, automations, settings, workspaces and avatars by id. All clos
 - `deploy/scripts/ops-check.js` prints read-only facts in the deploy log: SMTP, OpenAI and Gemini key status, owner user,
   email queue, avatar image addresses, saved video templates. Never prints secrets.
 - Seeders run once per database (sequelize_seeds storage); use a new seeder or migration for data fixes.
+- **The live site went down on 2026-12-18** ("403 Forbidden ... while trying to use an ErrorDocument"): a cPanel
+  EasyApache update (Apache 2.4.72) started refusing the `.htaccess` `[P]` proxy rules unless the vhost allows them.
+  Fixed on the server with `RewriteOptions AllowPerDirProxy` in `/etc/apache2/conf.d/userdata/{std,ssl}/2_4/lumoraos/lumoraos.in/`
+  + `/scripts/rebuildhttpdconf`; steps in `deploy/README.md` section 5. Do it again if the account or domain is re-created.
 - **Local copy at https://lumoraos.in** (added 2026-10-10): `deploy/local/` = Docker stack (mysql on 3307, redis, api :3000, web :3100)
   behind XAMPP Apache with a self-signed cert, plus a hosts-file entry. `deploy/local/setup.ps1` sets it all up; `-Hosts off`
   points the domain back at the live server. While the hosts entry is on, this PC cannot reach production by name.

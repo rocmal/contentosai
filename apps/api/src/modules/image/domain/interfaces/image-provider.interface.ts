@@ -1,5 +1,11 @@
 import { ImageAspectRatio, ImageQuality } from '../image-formats';
 
+/** A picture the new image starts from: kept as it is, changed only where the prompt says. */
+export interface StartingPicture {
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  data: Buffer;
+}
+
 export interface ImageGenerationRequest {
   prompt: string;
   /** Explicit `WIDTHxHEIGHT`; ignored when `aspectRatio` is given. */
@@ -9,6 +15,8 @@ export interface ImageGenerationRequest {
   quality?: ImageQuality;
   count?: number;
   model?: string;
+  /** Pictures to start from. Only sent to a provider whose `acceptsStartingPictures` is true. */
+  startingPictures?: StartingPicture[];
 }
 
 export interface ImageGenerationResult {
@@ -24,5 +32,7 @@ export interface ImageGenerationResult {
 /** Port every image-generation provider adapter implements. */
 export interface IImageProvider {
   readonly name: string;
+  /** True when the provider can start from pictures (ImageGenerationRequest.startingPictures). */
+  readonly acceptsStartingPictures?: boolean;
   generateImage(request: ImageGenerationRequest): Promise<ImageGenerationResult>;
 }

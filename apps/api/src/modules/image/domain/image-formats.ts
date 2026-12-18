@@ -9,6 +9,13 @@ export type ImageAspectRatio = (typeof IMAGE_ASPECT_RATIOS)[number];
 export const IMAGE_QUALITIES = ['draft', 'standard', 'high'] as const;
 export type ImageQuality = (typeof IMAGE_QUALITIES)[number];
 
+/** Most Gallery pictures one image can start from (OpenAI takes up to 16; a product, a logo and a style
+ * reference is the usual most). Mirrored by the website's Image Studio through GET /image/options. */
+export const MAX_STARTING_PICTURES = 4;
+
+/** Largest starting picture read from the Gallery - the same as the Gallery's own upload limit. */
+export const MAX_STARTING_PICTURE_BYTES = 25 * 1024 * 1024;
+
 const RATIO_VALUE: Record<ImageAspectRatio, number> = {
   '1:1': 1,
   '4:5': 4 / 5,
