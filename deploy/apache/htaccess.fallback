@@ -3,7 +3,14 @@
 # isn't available to you. Use ONE of the two, never both - they configure
 # the same proxying two different ways and will fight each other.
 #
-# STATUS as of 2026-08-12: deployed and currently returns a 500 on this
+# REQUIRED ON THE SERVER (since 2026-12-18): cPanel's Apache build now
+# refuses the [P] rules below in .htaccess (every request gets a 403) unless
+# the vhost has `RewriteOptions AllowPerDirProxy`. On the live server this
+# sits in /etc/apache2/conf.d/userdata/{std,ssl}/2_4/lumoraos/lumoraos.in/
+# allow-htaccess-proxy.conf - see deploy/README.md, "5. Allow the .htaccess
+# proxy rules".
+#
+# STATUS as of 2026-08-12 (previous server, LiteSpeed): deployed and currently returns a 500 on this
 # specific VPS. Confirmed (by fully removing these rules and re-testing)
 # that the rules themselves are the cause, not something else on the site.
 # This box turned out to be running LiteSpeed Web Server, not stock

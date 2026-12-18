@@ -149,6 +149,37 @@ no containers running yet, `curl https://lumoraos.in/` returned a clean
 confirms mod_proxy is loaded and the rules are syntactically valid,
 without needing to inspect Apache's module list directly.
 
+### 5. Allow the `.htaccess` proxy rules (required since 2026-12-18)
+
+On 2026-12-18 the whole site (API included) suddenly answered
+`403 Forbidden ... Additionally, a 403 Forbidden error was encountered while
+trying to use an ErrorDocument`, while both containers stayed healthy. Apache's
+error log (`/etc/apache2/logs/error_log`) said, for every request:
+
+```
+[EA4-418] mod_rewrite: proxy [P] flag is not permitted in per-directory context
+(.htaccess/<Directory>); set 'RewriteOptions AllowPerDirProxy' in server/vhost
+config to allow it. Returning 403
+```
+
+cPanel's EasyApache 4 Apache build (2.4.72 at the time) refuses `[P]` rules
+in `.htaccess` unless the vhost allows them. Fix, as root (one line in
+cPanel's per-vhost include folders, which survive `rebuildhttpdconf` and
+cPanel updates):
+
+```sh
+for t in std ssl; do
+  mkdir -p /etc/apache2/conf.d/userdata/$t/2_4/lumoraos/lumoraos.in
+  echo 'RewriteOptions AllowPerDirProxy' > /etc/apache2/conf.d/userdata/$t/2_4/lumoraos/lumoraos.in/allow-htaccess-proxy.conf
+done
+/scripts/rebuildhttpdconf
+apachectl -t && /scripts/restartsrv_httpd
+```
+
+Do this on any new server before copying the `.htaccess` rules. If the
+site ever shows that double 403 again, check the error log for this line
+first, then check that the two files above still exist.
+
 ## `.htaccess` deployment
 
 Same file as `deploy/apache/htaccess.fallback` in the repo, appended
