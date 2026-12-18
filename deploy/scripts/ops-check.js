@@ -201,6 +201,15 @@ async function checkYouTube() {
       signal: AbortSignal.timeout(15000),
     });
     const body = await res.json().catch(() => ({}));
+    if (body.error === 'invalid_client') {
+      // Which secret did GitHub send? A fingerprint to compare with the right one (sha256 of the secret, first 8
+      // characters) - the secret itself is never printed.
+      const fingerprint = require('crypto').createHash('sha256').update(secret).digest('hex').slice(0, 8);
+      out(
+        'google client secret on server',
+        `${secret.length} characters, starts with GOCSPX-: ${secret.startsWith('GOCSPX-')}, quotes: ${/["']/.test(secret)}, fingerprint ${fingerprint}`,
+      );
+    }
     out(
       'google client id + secret',
       body.error === 'invalid_grant'

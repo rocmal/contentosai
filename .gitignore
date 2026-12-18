@@ -10,3 +10,5 @@ coverage/
 # Phone app builds (made locally or downloaded from EAS) - not source, never commit
 *.apk
 *.aab
+
+.claude/settings.local.json
