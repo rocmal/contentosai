@@ -14,10 +14,23 @@ interface GalleryPicturePickerProps {
   alreadyPicked: string[];
   onClose: () => void;
   onPick: (pictures: ReusePicture[]) => void;
+  /** What to list: pictures (default) or videos (the Ads page). */
+  mediaType?: 'image' | 'video';
+  /** Replaces the line under the title. */
+  hint?: string;
 }
 
-/** Choose pictures from the Gallery (yours or the team's) - Image Studio's "Start from your own picture". */
-export const GalleryPicturePicker: React.FC<GalleryPicturePickerProps> = ({ max, alreadyPicked, onClose, onPick }) => {
+/** Choose pictures (or videos) from the Gallery, yours or the team's - Image Studio's "Start from your own picture"
+ * and the Ads page. */
+export const GalleryPicturePicker: React.FC<GalleryPicturePickerProps> = ({
+  max,
+  alreadyPicked,
+  onClose,
+  onPick,
+  mediaType = 'image',
+  hint,
+}) => {
+  const noun = mediaType === 'video' ? 'video' : 'picture';
   const [scope, setScope] = useState<Scope>('mine');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -41,8 +54,8 @@ export const GalleryPicturePicker: React.FC<GalleryPicturePickerProps> = ({ max,
   }, [onClose]);
 
   const fetchPage = useCallback(
-    (pageNumber: number) => listLibrary({ scope, type: 'image', search, page: pageNumber, limit: PAGE_SIZE }),
-    [scope, search],
+    (pageNumber: number) => listLibrary({ scope, type: mediaType, search, page: pageNumber, limit: PAGE_SIZE }),
+    [scope, search, mediaType],
   );
 
   useEffect(() => {
@@ -92,10 +105,12 @@ export const GalleryPicturePicker: React.FC<GalleryPicturePickerProps> = ({ max,
   };
 
   const emptyText = search
-    ? 'No pictures match that search.'
+    ? `No ${noun}s match that search.`
     : scope === 'team'
-      ? 'Your team has no pictures yet.'
-      : 'No pictures in your Gallery yet. Use "Upload from computer" instead, or upload in the Gallery.';
+      ? `Your team has no ${noun}s yet.`
+      : mediaType === 'video'
+        ? 'No videos in your Gallery yet. Make one in Video Studio, or upload one in the Gallery.'
+        : 'No pictures in your Gallery yet. Use "Upload from computer" instead, or upload in the Gallery.';
 
   return (
     <div
@@ -103,7 +118,7 @@ export const GalleryPicturePicker: React.FC<GalleryPicturePickerProps> = ({ max,
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Choose pictures from your Gallery"
+      aria-label={`Choose ${noun}s from your Gallery`}
     >
       <div
         className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl"
@@ -113,7 +128,7 @@ export const GalleryPicturePicker: React.FC<GalleryPicturePickerProps> = ({ max,
           <div>
             <p className="text-sm font-bold text-slate-900 dark:text-white">Choose from your Gallery</p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {max === 1 ? 'Pick one picture.' : `Pick up to ${max} pictures, for example a product and your logo.`}
+              {hint ?? (max === 1 ? `Pick one ${noun}.` : `Pick up to ${max} pictures, for example a product and your logo.`)}
             </p>
           </div>
           <button
@@ -188,7 +203,11 @@ export const GalleryPicturePicker: React.FC<GalleryPicturePickerProps> = ({ max,
                           : 'border-transparent hover:border-slate-300 dark:hover:border-slate-600'
                       } ${picked || full ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                     >
-                      <img src={item.url} alt={item.fileName} loading="lazy" className="w-full h-full object-cover" />
+                      {mediaType === 'video' ? (
+                        <video src={`${item.url}#t=0.5`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+                      ) : (
+                        <img src={item.url} alt={item.fileName} loading="lazy" className="w-full h-full object-cover" />
+                      )}
                       {isChosen && (
                         <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center">
                           <Check className="w-3 h-3" />
@@ -236,7 +255,7 @@ export const GalleryPicturePicker: React.FC<GalleryPicturePickerProps> = ({ max,
               disabled={chosen.length === 0}
               className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50"
             >
-              Use {chosen.length > 1 ? `these ${chosen.length} pictures` : 'this picture'}
+              Use {chosen.length > 1 ? `these ${chosen.length} ${noun}s` : `this ${noun}`}
             </button>
           </div>
         </div>

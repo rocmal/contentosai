@@ -39,6 +39,7 @@ import { SettingsView } from './components/views/SettingsView';
 import { ProfileView } from './components/views/ProfileView';
 import { TeamView } from './components/views/TeamView';
 import { AdminView } from './components/views/AdminView';
+import { AdsView } from './components/views/AdsView';
 import { VideoStudioView } from './components/views/VideoStudioView';
 import { VoiceStudioView } from './components/views/VoiceStudioView';
 import { CharacterStudioView } from './components/views/CharacterStudioView';
@@ -67,6 +68,7 @@ const VIEW_TYPES: ViewType[] = [
   'facebook-posts',
   'instagram-posts',
   'youtube-posts',
+  'ads',
   'automation',
   'ai-agents',
   'analytics',
@@ -267,6 +269,10 @@ export function App() {
     if (params.has('meta_connected') || params.has('meta_error')) {
       setCurrentView('integrations');
     }
+    // The same for the Ads page's own Facebook sign-in (?ads_connected=1 / ?ads_error=...).
+    if (params.has('ads_connected') || params.has('ads_error')) {
+      setCurrentView('ads');
+    }
   }, []);
 
 
@@ -432,6 +438,8 @@ export function App() {
           )}
 
           {currentView === 'admin' && <AdminView />}
+
+          {currentView === 'ads' && <AdsView />}
 
           {currentView === 'team' && (
             <TeamView onNavigate={(v) => setCurrentView(v)} />

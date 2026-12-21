@@ -129,6 +129,11 @@ export const envValidationSchema = Joi.object({
   META_REDIRECT_URI: Joi.string().allow('').default(''),
   META_GRAPH_API_VERSION: Joi.string().default('v21.0'),
   META_INSTAGRAM_ENABLED: Joi.string().valid('true', 'false', '').default(''),
+  META_ADS_ENABLED: Joi.string().valid('true', 'false', '').default(''),
+  META_ADS_API_VERSION: Joi.string()
+    .pattern(/^v\d+\.\d+$/)
+    .allow('')
+    .default(''),
 
   // LinkedIn (member post publishing)
   LINKEDIN_CLIENT_ID: Joi.string().allow('').default(''),

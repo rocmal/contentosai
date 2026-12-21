@@ -233,7 +233,7 @@ jobs:
             MAIL_TRANSPORT AI_DEFAULT_PROVIDER OPENAI_IMAGE_MODEL SMTP_HOST SMTP_PORT SMTP_USERNAME
             SMTP_FROM GOOGLE_CLIENT_ID RAZORPAY_KEY_ID TRUST_PROXY
             LINKEDIN_CLIENT_ID LINKEDIN_REDIRECT_URI LINKEDIN_API_VERSION YOUTUBE_REDIRECT_URI
-            GOOGLE_VIDEO_MODEL META_INSTAGRAM_ENABLED
+            GOOGLE_VIDEO_MODEL META_INSTAGRAM_ENABLED META_ADS_ENABLED META_ADS_API_VERSION
           # Secrets (sensitive)
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
@@ -275,6 +275,9 @@ jobs:
           GOOGLE_VIDEO_MODEL: ${{ vars.GOOGLE_VIDEO_MODEL }}
           # Instagram is asked for by default; "false" stops the Facebook login asking for the Instagram permissions.
           META_INSTAGRAM_ENABLED: ${{ vars.META_INSTAGRAM_ENABLED }}
+          # Facebook & Instagram ads page: off until "true" (to switch off again set "false", not empty). See docs/META-ADS.md.
+          META_ADS_ENABLED: ${{ vars.META_ADS_ENABLED }}
+          META_ADS_API_VERSION: ${{ vars.META_ADS_API_VERSION }}
 
       - name: Pull, migrate, recreate (with automatic rollback on failure)
         uses: appleboy/ssh-action@v1.2.0

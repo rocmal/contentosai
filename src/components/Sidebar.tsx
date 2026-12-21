@@ -10,6 +10,7 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Mic,
   Settings,
   ShieldCheck,
@@ -22,6 +23,7 @@ import { ViewType } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { getMyCreditWallet, getMyOrganization, CreditWallet } from '../lib/api';
 import { CHANNEL_ICON } from '../lib/channels';
+import { useAdsEnabled } from '../lib/adsApi';
 
 interface SidebarProps {
   currentView: ViewType;
@@ -44,6 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapsed,
 }) => {
   const { user, logout } = useAuth();
+  const adsEnabled = useAdsEnabled(Boolean(user));
   const [wallet, setWallet] = useState<CreditWallet | null>(null);
   const [workspaceName, setWorkspaceName] = useState<string | null>(null);
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>(() => {
@@ -115,6 +118,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'facebook-posts', label: 'Facebook Posts', icon: CHANNEL_ICON.facebook! },
     { id: 'instagram-posts', label: 'Instagram', icon: CHANNEL_ICON.instagram! },
     { id: 'youtube-posts', label: 'YouTube', icon: CHANNEL_ICON.youtube! },
+    // Facebook & Instagram ads: shown once META_ADS_ENABLED is on (platform admins always see it).
+    ...(adsEnabled ? [{ id: 'ads' as const, label: 'Ads', icon: Megaphone }] : []),
   ];
 
   const managementNav: NavItem[] = [

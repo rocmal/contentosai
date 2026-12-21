@@ -63,6 +63,10 @@ export const VIEW_TITLES: Record<ViewType, { title: string; subtitle: string }> 
     title: 'YouTube',
     subtitle: 'Upload and schedule videos to your YouTube channel.',
   },
+  ads: {
+    title: 'Facebook & Instagram Ads',
+    subtitle: 'Create lead, WhatsApp and website campaigns, watch spend and results, and download leads.',
+  },
   automation: {
     title: 'Automation Builder',
     subtitle: 'n8n-inspired visual workflow orchestrator for 10x distribution.',

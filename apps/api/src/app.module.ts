@@ -54,6 +54,7 @@ import { VoiceTemplatesModule } from '@modules/voice-templates/voice-templates.m
 import { CustomVoicesModule } from '@modules/custom-voices/custom-voices.module';
 import { AuditModule } from '@modules/audit/audit.module';
 import { AdminModule } from '@modules/admin/admin.module';
+import { AdsModule } from '@modules/ads/ads.module';
 import { SettingsModule } from '@modules/settings/settings.module';
 import { HealthModule } from '@modules/health/health.module';
 import { QueuesModule } from '@queues/queues.module';
@@ -124,6 +125,7 @@ import { QueuesModule } from '@queues/queues.module';
     CustomVoicesModule,
     AuditModule,
     AdminModule,
+    AdsModule,
     SettingsModule,
 
     HealthModule,

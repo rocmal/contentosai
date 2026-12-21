@@ -44,6 +44,24 @@ export const FACEBOOK_PAGE_SCOPES = [
 /** Asked for unless META_INSTAGRAM_ENABLED=false: the website posts Reels to the Instagram professional account linked
  * to the Page. */
 export const INSTAGRAM_SCOPES = ['instagram_basic', 'instagram_content_publish'];
+/** The separate "Connect Facebook ads" sign-in (the Ads page): create and read campaigns in the person's ad
+ * accounts, make Instant Forms on their Page and read the leads. Kept out of the posting sign-in so the posting
+ * permissions' App Review is not tied to the ads one. */
+export const ADS_SCOPES = [
+  'ads_management',
+  'ads_read',
+  'business_management',
+  'pages_show_list',
+  'pages_read_engagement',
+  'pages_manage_ads',
+  'leads_retrieval',
+];
+
+export interface LongLivedUserToken {
+  accessToken: string;
+  /** Meta's long-lived user tokens last about 60 days; null when Meta gives no expiry. */
+  expiresAt: Date | null;
+}
 
 /**
  * Thin wrapper around Meta's Graph API OAuth + Pages endpoints. Only used
@@ -86,19 +104,29 @@ export class MetaGraphApiClient {
     return !!(this.appId && this.appSecret && this.redirectUri);
   }
 
-  getLoginDialogUrl(state: string): string {
+  /** The permissions the ads sign-in asks for (plus Instagram's basic one, to find the Page's Instagram account). */
+  adsScopes(): string[] {
+    return this.instagramEnabled ? [...ADS_SCOPES, 'instagram_basic'] : ADS_SCOPES;
+  }
+
+  getLoginDialogUrl(state: string, scopes: string[] = this.scopes()): string {
     const version = this.configService.get<string>('meta.graphApiVersion') ?? 'v21.0';
     const params = new URLSearchParams({
       client_id: this.appId,
       redirect_uri: this.redirectUri,
       state,
-      scope: this.scopes().join(','),
+      scope: scopes.join(','),
       response_type: 'code',
     });
     return `https://www.facebook.com/${version}/dialog/oauth?${params.toString()}`;
   }
 
   async exchangeCodeForLongLivedToken(code: string): Promise<string> {
+    return (await this.exchangeCodeForLongLivedUserToken(code)).accessToken;
+  }
+
+  /** Like exchangeCodeForLongLivedToken, with the expiry the ads connection shows ("reconnect by ..."). */
+  async exchangeCodeForLongLivedUserToken(code: string): Promise<LongLivedUserToken> {
     const shortLivedToken = await this.exchangeCodeForToken(code);
     return this.exchangeForLongLivedToken(shortLivedToken);
   }
@@ -120,7 +148,7 @@ export class MetaGraphApiClient {
     return body.access_token;
   }
 
-  private async exchangeForLongLivedToken(shortLivedToken: string): Promise<string> {
+  private async exchangeForLongLivedToken(shortLivedToken: string): Promise<LongLivedUserToken> {
     const params = new URLSearchParams({
       grant_type: 'fb_exchange_token',
       client_id: this.appId,
@@ -134,7 +162,13 @@ export class MetaGraphApiClient {
         `Meta long-lived token exchange failed: ${body.error?.message ?? response.statusText}`,
       );
     }
-    return body.access_token;
+    return {
+      accessToken: body.access_token,
+      expiresAt:
+        typeof body.expires_in === 'number' && body.expires_in > 0
+          ? new Date(Date.now() + body.expires_in * 1000)
+          : null,
+    };
   }
 
   /** Pages the authorizing user manages, each carrying its own page access

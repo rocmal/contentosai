@@ -33,6 +33,6 @@ import { YouTubeConnectController } from './presentation/youtube-connect.control
     YouTubeApiClient,
     { provide: INTEGRATIONS_REPOSITORY, useClass: IntegrationsRepository },
   ],
-  exports: [IntegrationsService, INTEGRATIONS_REPOSITORY],
+  exports: [IntegrationsService, INTEGRATIONS_REPOSITORY, MetaConnectService],
 })
 export class IntegrationsModule {}

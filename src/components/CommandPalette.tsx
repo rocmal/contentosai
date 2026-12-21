@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Linkedin,
   Loader2,
+  Megaphone,
   Mic,
   Search,
   Settings,
@@ -30,6 +31,7 @@ import { VIDEO_PROMPT_TEMPLATES } from '../lib/videoPromptTemplates';
 import { requestGallerySearch, requestReuse } from '../lib/reuse';
 import { MANAGE_MEMBERS_PERMISSION, requestInviteForm } from '../lib/teamInvite';
 import { openPostComposer, openYouTubeUpload } from '../lib/socialPosts';
+import { useAdsEnabled } from '../lib/adsApi';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -58,6 +60,7 @@ const TYPE_LABELS: Record<string, string> = { image: 'Image', video: 'Video', au
 /** Search across pages, actions, video templates and everything your team has saved. Opened with Ctrl+K (or Cmd+K). */
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, onNavigate }) => {
   const { user } = useAuth();
+  const adsEnabled = useAdsEnabled(Boolean(user));
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [galleryHits, setGalleryHits] = useState<LibraryItem[]>([]);
@@ -115,6 +118,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
       { id: 'p-settings', group: 'Go to', label: 'Settings', keywords: 'theme dark workspace', icon: Settings, run: go('settings') },
       { id: 'p-profile', group: 'Go to', label: 'Profile', keywords: 'account password name', icon: UserIcon, run: go('profile') },
       { id: 'p-help', group: 'Go to', label: 'Help Center', keywords: 'faq guide tour support how', icon: HelpCircle, run: go('help') },
+      ...(adsEnabled
+        ? [{ id: 'p-ads', group: 'Go to' as const, label: 'Facebook & Instagram Ads', keywords: 'ads advertise campaign boost promote leads lead form whatsapp budget meta marketing', icon: Megaphone, run: go('ads') }]
+        : []),
       ...(user?.isPlatformAdmin
         ? [{ id: 'p-admin', group: 'Go to' as const, label: 'Admin', keywords: 'customers credits plan suspend staff support', icon: ShieldCheck, run: go('admin') }]
         : []),
@@ -194,7 +200,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
     const staticEntries = words.length === 0 ? [...pages, ...actions] : [...pages, ...actions, ...templates].filter(matches);
     const merged = [...staticEntries, ...gallery];
     return GROUP_ORDER.flatMap((group) => merged.filter((entry) => entry.group === group)).slice(0, 24);
-  }, [term, galleryHits, canInvite, user?.isPlatformAdmin, onNavigate]);
+  }, [term, galleryHits, canInvite, user?.isPlatformAdmin, adsEnabled, onNavigate]);
 
   useEffect(() => {
     setActive(0);

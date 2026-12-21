@@ -14,6 +14,7 @@ export type ViewType =
   | 'facebook-posts'
   | 'instagram-posts'
   | 'youtube-posts'
+  | 'ads'
   | 'automation'
   | 'ai-agents'
   | 'analytics'

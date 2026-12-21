@@ -1,7 +1,7 @@
 import React from 'react';
 import { Logo, Wordmark } from './Logo';
 
-const EFFECTIVE_DATE = 'November 23, 2026';
+const EFFECTIVE_DATE = 'December 21, 2026';
 const CONTACT_EMAIL = 'sales@lumoraos.in';
 const SITE = 'lumoraos.in';
 /** The registered business (GST, Udyam) behind Lumora; Meta's Business Verification checks the same name. */
@@ -108,6 +108,14 @@ export const PrivacyPolicyPage: React.FC<LegalPageProps> = ({ onBack }) => (
           choose to that channel (<code>youtube.upload</code>).</li>
         <li>Publishing status and metadata for posts you schedule or publish through the Service (for
           example, the resulting post ID and timestamp).</li>
+        <li>For Facebook and Instagram ads (the Ads page, a separate "Connect Facebook ads"): a Facebook user
+          access token issued by Meta for about 60 days, with the permissions you granted (<code>ads_management</code>,{' '}
+          <code>ads_read</code>, <code>business_management</code>, <code>pages_show_list</code>,{' '}
+          <code>pages_read_engagement</code>, <code>pages_manage_ads</code>, <code>leads_retrieval</code>), its
+          expiry date, and the ID and name of the ad account, Page, Meta pixel and WhatsApp number you choose. For
+          each campaign created from Lumora we keep its Meta IDs, name, goal, daily budget and the Gallery items
+          used. Spend, results and the leads your lead forms collect are read from Meta each time you open the Ads
+          page and are not stored by Lumora; a lead file you download is kept only on your own device.</li>
       </ul>
       <p>We do not request or store your Facebook, Instagram, LinkedIn or Google password, and we do not read
         your personal feed, connections, direct messages, or content unrelated to the Pages, profile and
@@ -132,9 +140,10 @@ export const PrivacyPolicyPage: React.FC<LegalPageProps> = ({ onBack }) => (
       <p>We publish to a connected account only the text, image or video that you (or a member of your
         workspace) write or choose, at the time chosen in the Service ("Post now" or a scheduled time). We
         do not sell your data, and we do not use your connected Facebook, Instagram, LinkedIn or YouTube data
-        for advertising or share it with data brokers.</p>
+        to advertise Lumora or anyone else, or share it with data brokers. The Ads page uses your ad account only
+        to create and run the ads you set up there.</p>
       <p>Data we receive from Facebook, Instagram, LinkedIn or YouTube is used only to publish and manage the posts
-        you direct. It is never sent to AI providers, never used to train AI models, and never combined with data
+        and ads you direct. It is never sent to AI providers, never used to train AI models, and never combined with data
         from other sources for any other purpose.</p>
       <p>Authorised Lumora staff can see account, plan and usage details to give support and keep the Service safe.
         Every change they make to an account is recorded.</p>
@@ -268,6 +277,14 @@ export const TermsOfServicePage: React.FC<LegalPageProps> = ({ onBack }) => (
         workspace has one Facebook and Instagram connection, so posts created by any member of that workspace go to
         that Page and account. Meta may ask you to mark realistic videos made or changed with AI; when it does, mark
         them on Facebook or Instagram.</p>
+      <p><strong>Facebook and Instagram ads.</strong> When you connect Facebook ads, Lumora creates and changes
+        campaigns, ads and lead forms in the ad account and Page you choose only when you (or a member of your
+        workspace with permission) ask it to. New campaigns are created paused and start spending only when someone
+        presses Start; budgets change only when someone saves a new one. Meta bills your ad account directly under
+        Meta's own advertising terms; Lumora does not charge for ads and never handles ad payments. You are
+        responsible for your ads meeting Meta's Advertising Standards and the law, and for using the leads you
+        collect lawfully, including linking your own privacy policy in each lead form. Disconnecting Facebook ads
+        does not stop campaigns already running: pause them first.</p>
       <p><strong>LinkedIn.</strong> Lumora posts to the personal LinkedIn profile of the member who connected
         it. A workspace has one LinkedIn connection, so posts created by any member of that workspace are
         published to that profile: connect only a profile you are happy for your workspace to post to.

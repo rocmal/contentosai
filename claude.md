@@ -355,6 +355,25 @@ still accepts the other platforms. The Calendar and LinkedIn Posts refresh thems
 - Local testing without a LinkedIn app: a fake connection in the local database makes the whole flow run; LinkedIn then refuses
   the post with "Invalid access token", which the failed job and its notification show.
 
+### Facebook & Instagram Ads (added 2026-12-21; full guide `docs/META-ADS.md`, keep it in step)
+
+- **Ads page** (view id `ads`, Published group, Ctrl+K): campaigns in the customer's own Meta ad account - goals
+  lead form (`OUTCOME_LEADS`/`ON_AD`), WhatsApp chats (`OUTCOME_ENGAGEMENT`/`WHATSAPP`) and website enquiries
+  (pixel `LEAD`); one ad set (audience, daily budget, Advantage+ placements and audience) and 1-5 ads from Gallery
+  pictures/videos; spend and results per period; Instant Forms (templates, Higher intent) and their leads with a CSV.
+  API `apps/api/src/modules/ads` (`/ads/*`), table `ad_campaigns` (migration 20261221000001); website
+  `AdsView.tsx` + `views/ads/`, `src/lib/adsApi.ts`. `GalleryPicturePicker` takes `mediaType="video"` for it.
+- **Off for customers** until the GitHub variable `META_ADS_ENABLED=true` (set `false`, not empty, to switch off);
+  platform admins always see it (`GET /ads/enabled`). `META_ADS_API_VERSION` defaults to v27.0 (posting stays on
+  `META_GRAPH_API_VERSION`). Customers also need Meta's ads App Review (`docs/META-APP-REVIEW.md` section 7).
+- Own Facebook sign-in (`ADS_SCOPES`, state `purpose: 'ads'` on the existing Meta callback), stored as integration
+  `meta_ads` (user token ~60 days + chosen ad account, Page, pixel, WhatsApp number); Page tokens are fetched when
+  needed, never stored.
+- **Money rules:** campaigns are created PAUSED; Start confirms the daily spend; Start/Pause/budget/create/settings are
+  audited (`ads.*`); a failed create deletes the half-made campaign. Ads cost no Lumora credits. Leads are read live
+  and never stored (Privacy Policy section 1). Ids from the browser must be digits only (`domain/meta-ids.ts`).
+- Several Marketing API details are from Meta's docs only (WhatsApp/website setup, Advantage+ audience, result action
+  types, video status): `docs/META-ADS.md` section 4 lists them - confirm with the first live campaign.
 ### Help (src/components/views/HelpGuideView.tsx, GuidedTourModal.tsx)
 
 Rewritten 2026-10-07 for the current product. There is no walkthrough video (the old one showed the retired product and was

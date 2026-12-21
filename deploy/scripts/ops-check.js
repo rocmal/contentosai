@@ -136,6 +136,16 @@ function checkLinkedIn() {
   );
 }
 
+// Facebook & Instagram ads (docs/META-ADS.md): switched on for customers? which Marketing API version?
+function checkMetaAds() {
+  const enabled = process.env.META_ADS_ENABLED === 'true';
+  const version = process.env.META_ADS_API_VERSION || 'v27.0 (default)';
+  out(
+    'meta ads page',
+    `${enabled ? 'ON for customers' : 'off for customers (platform admins only)'}, Marketing API ${version}, Meta app ${process.env.META_APP_ID ? 'set' : 'NOT SET'}`,
+  );
+}
+
 // YouTube posting: the Google client (shared with "Sign in with Google") and the YouTube redirect address.
 // Platform admins: how many accounts PLATFORM_ADMIN_EMAILS names (never which ones).
 function checkPlatformAdmins() {
@@ -339,6 +349,7 @@ async function checkQueue() {
   await checkOpenAi();
   await checkGemini();
   checkLinkedIn();
+  checkMetaAds();
   await checkYouTube();
   checkPlatformAdmins();
   await checkPlatformAdminAccounts();

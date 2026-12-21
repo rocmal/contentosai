@@ -114,3 +114,48 @@ Record the browser, about 2 minutes, no sound needed:
   the Instagram permissions but approves the Page ones), set the GitHub variable `META_INSTAGRAM_ENABLED=false` and
   redeploy. Customers connected before Instagram was on reconnect once to add it.
 - **Until then, early customers:** App roles → Roles → Add People → Tester, and they accept the invite.
+
+## 7. Ads permissions (the Ads page; separate request, after the posting review)
+
+The Ads page has its own login (`ADS_SCOPES` in `meta-graph-api.client.ts`; guide: `docs/META-ADS.md`). First add the
+use case **"Create & manage ads with Marketing API"** to the app, make one campaign through Lumora as an app admin (it
+unlocks the request buttons), then request advanced access for the four below. `pages_show_list`,
+`pages_read_engagement`, `business_management` and `instagram_basic` are already covered by sections 2-6.
+
+**ads_management**
+> "Lumora's Ads page lets a business run Facebook and Instagram ads in its own ad account. ads_management is used only
+> when the user acts: to create a campaign, ad set and ads they set up step by step (always created paused), to start
+> or pause it when they press Start or Pause (Start asks them to confirm the daily spend), and to change its daily
+> budget when they save a new one. We never create, start or change ads on our own."
+
+**ads_read**
+> "The Ads page lists the campaigns in the user's chosen ad account with their spend, results (leads or WhatsApp
+> chats), cost per result, reach and click rate, so the user can see what their money brings. We read only the ad
+> account the user chose, and only when they open the page."
+
+**pages_manage_ads**
+> "Lead form ads need an Instant Form on the advertiser's Facebook Page. pages_manage_ads lets the user create a lead
+> form from the Ads page (their questions, privacy policy link and thank-you screen) and use it in their ads."
+
+**leads_retrieval**
+> "When a user opens a lead form on the Ads page, we read the leads it has collected (the answers people chose to
+> send) so the business can call them back, and the user can download them as a CSV. Leads are read live from Meta
+> each time and are never stored by Lumora or sent to anyone else, including AI providers."
+
+**Reviewer steps** (the test account and a Page/ad account they control; Meta's reviewers use a test ad account):
+> 1. Sign in at https://lumoraos.in/login with the test account. In the left menu, under Published, open **Ads**.
+> 2. Press **Connect Facebook ads**, sign in, allow the permissions. Back in Lumora, choose the ad account and Page,
+>    press **Save**.
+> 3. **Lead forms & leads** → **New lead form** → keep the "Contact details" template, add a privacy policy link and a
+>    phone number for the thank-you button → **Create form**.
+> 4. **Campaigns** → **New campaign** → Goal "Get leads with a form", the form from step 3 → a place (e.g. India) →
+>    budget → pick the picture already in the Gallery, write text and a headline → **Create campaign (paused)**.
+> 5. The campaign appears as Paused. Press **Start**, read the spending confirmation, confirm; then **Pause**.
+> 6. **Lead forms & leads** → the form → **Leads** shows its leads (Meta's Lead Ads Testing Tool can send a test
+>    lead) and **Download CSV**.
+
+**Recording** (about 2 minutes): steps 2-6 above, showing Facebook's permission screen, then Disconnect on the Ads page.
+
+**Data questions (in addition to section 5):** stored = the user token (encrypted, ~60 days), the chosen ad account,
+Page, pixel and WhatsApp number, and a record of campaigns created from Lumora (ids, name, goal, budget). Not stored:
+spend, results, leads. Processors: none; ads data is never sent to AI providers.
