@@ -21,6 +21,9 @@ export const AdsSetup: React.FC<AdsSetupProps> = ({ current, onSaved, onCancel }
   const [accounts, setAccounts] = useState<AdsAccountOption[] | null>(null);
   const [pages, setPages] = useState<AdsPageOption[]>([]);
   const [pixels, setPixels] = useState<{ id: string; name: string }[]>([]);
+  const [pixelsLoading, setPixelsLoading] = useState(false);
+  const [pixelsError, setPixelsError] = useState<string | null>(null);
+  const [pixelsReload, setPixelsReload] = useState(0);
   const [adAccountId, setAdAccountId] = useState(current?.adAccountId ?? '');
   const [pageId, setPageId] = useState(current?.pageId ?? '');
   const [pixelId, setPixelId] = useState(current?.pixelId ?? '');
@@ -46,13 +49,33 @@ export const AdsSetup: React.FC<AdsSetupProps> = ({ current, onSaved, onCancel }
       });
   }, [current]);
 
+  // The pixel list says why it is empty: still loading, Facebook refused (its reason), or the account has none.
   useEffect(() => {
     setPixels([]);
-    if (!adAccountId) return;
+    setPixelsError(null);
+    if (!adAccountId) {
+      setPixelsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPixelsLoading(true);
     getAdsPixels(adAccountId)
-      .then(setPixels)
-      .catch(() => setPixels([]));
-  }, [adAccountId]);
+      .then((found) => {
+        if (cancelled) return;
+        setPixels(found);
+        // A pixel chosen for another ad account cannot be kept.
+        setPixelId((chosen) => (chosen && !found.some((pixel) => pixel.id === chosen) ? '' : chosen));
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setPixelsError(errorText(err, 'Facebook did not list the pixels of this ad account.'));
+      })
+      .finally(() => {
+        if (!cancelled) setPixelsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adAccountId, pixelsReload]);
 
   const page = pages.find((candidate) => candidate.id === pageId);
 
@@ -134,14 +157,51 @@ export const AdsSetup: React.FC<AdsSetupProps> = ({ current, onSaved, onCancel }
         <label className={label} htmlFor="ads-pixel">
           Meta pixel (only for website ads)
         </label>
-        <select id="ads-pixel" className={input} value={pixelId} onChange={(e) => setPixelId(e.target.value)}>
+        <select
+          id="ads-pixel"
+          className={input}
+          value={pixelId}
+          onChange={(e) => setPixelId(e.target.value)}
+          disabled={pixelsLoading}
+        >
           <option value="">No pixel</option>
+          {/* Keeps the saved pixel visible while Facebook cannot list the account's pixels. */}
+          {pixelId && !pixels.some((pixel) => pixel.id === pixelId) && (
+            <option value={pixelId}>
+              {current?.pixelId === pixelId && current.pixelName ? current.pixelName : pixelId} (saved earlier)
+            </option>
+          )}
           {pixels.map((pixel) => (
             <option key={pixel.id} value={pixel.id}>
               {pixel.name} ({pixel.id})
             </option>
           ))}
         </select>
+        {adAccountId && pixelsLoading && (
+          <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <Loader2 className="w-3 h-3 animate-spin" /> Looking for pixels in this ad account...
+          </p>
+        )}
+        {adAccountId && !pixelsLoading && pixelsError && (
+          <div className="mt-1 flex flex-wrap items-start gap-2">
+            <p className="flex-1 min-w-[200px] text-[11px] text-red-600 dark:text-red-400 break-words">{pixelsError}</p>
+            <button type="button" className={secondaryButton} onClick={() => setPixelsReload((n) => n + 1)}>
+              Check again
+            </button>
+          </div>
+        )}
+        {adAccountId && !pixelsLoading && !pixelsError && pixels.length === 0 && (
+          <div className="mt-1 flex flex-wrap items-start gap-2">
+            <p className="flex-1 min-w-[200px] text-[11px] text-slate-500 dark:text-slate-400">
+              Facebook shows no pixel in this ad account. If your website has one, connect it to this ad account in
+              Meta Business settings (Data sources &gt; Datasets &gt; your pixel &gt; Connected assets), then press
+              Check again. Lead form and WhatsApp ads do not need a pixel.
+            </p>
+            <button type="button" className={secondaryButton} onClick={() => setPixelsReload((n) => n + 1)}>
+              Check again
+            </button>
+          </div>
+        )}
       </div>
 
       <div>
