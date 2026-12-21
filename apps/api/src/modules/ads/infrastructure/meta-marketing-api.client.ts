@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac } from 'crypto';
+import { AdAccountMoneyFields } from '../domain/funds';
 
 /** One Graph API error, as Meta returns it. error_user_title / error_user_msg are Meta's wording meant for people. */
 interface GraphError {
@@ -252,6 +253,35 @@ export class MetaMarketingApiClient {
     return this.get(adAccountId, token, {
       fields: 'id,account_id,name,currency,account_status,timezone_name,min_daily_budget',
     });
+  }
+
+  /** Money fields of the ad account (see domain/funds.ts for what each means). */
+  adAccountMoney(token: string, adAccountId: string): Promise<AdAccountMoneyFields> {
+    return this.get(adAccountId, token, {
+      fields:
+        'currency,account_status,disable_reason,balance,amount_spent,spend_cap,is_prepay_account',
+    });
+  }
+
+  /** "How the payment method is shown" by Facebook. Needs the MANAGE task on the account, so it is asked for on
+   * its own: without it, the rest of the money panel still works. */
+  async paymentMethodText(token: string, adAccountId: string): Promise<string | null> {
+    const account = await this.get<{ funding_source_details?: { display_string?: string } }>(
+      adAccountId,
+      token,
+      { fields: 'funding_source_details' },
+    );
+    return account.funding_source_details?.display_string ?? null;
+  }
+
+  /** Everything the ad account has spent, in whole currency (insights' unit), over Meta's longest period. */
+  async lifetimeSpend(token: string, adAccountId: string): Promise<number | null> {
+    const list = await this.get<GraphList<{ spend?: string }>>(`${adAccountId}/insights`, token, {
+      fields: 'spend',
+      date_preset: 'maximum',
+    });
+    const spend = Number(list.data[0]?.spend ?? 0);
+    return Number.isFinite(spend) ? spend : null;
   }
 
   async pages(token: string): Promise<MetaPage[]> {

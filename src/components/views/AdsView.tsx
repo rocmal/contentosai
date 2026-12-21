@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Facebook, Loader2, LogOut, Megaphone, Settings2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { AdsStatus, disconnectAds, getAdsConnectUrl, getAdsStatus } from '../../lib/adsApi';
+import { AccountFunds } from './ads/AccountFunds';
 import { AdsSetup } from './ads/AdsSetup';
 import { CampaignList } from './ads/CampaignList';
 import { LeadFormsPanel } from './ads/LeadForms';
@@ -176,6 +177,9 @@ export const AdsView: React.FC = () => {
               </button>
             )}
           </div>
+
+          {/* Billing details: for people who can start campaigns (the server checks campaigns.update too). */}
+          {can('campaigns.update') && <AccountFunds settings={settings} />}
 
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 w-fit">
             {(

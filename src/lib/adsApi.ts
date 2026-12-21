@@ -315,3 +315,24 @@ export function campaignStateLabel(campaign: Pick<CampaignSummary, 'status' | 'e
       return { label: 'Paused', tone: 'slate' };
   }
 }
+
+/** The ad account's money (GET /ads/funds; what each figure means: apps/api/src/modules/ads/domain/funds.ts). */
+export interface AdAccountFunds {
+  currency: string;
+  prepaid: boolean | null;
+  paymentMethod: string | null;
+  spendingLimit: number | null;
+  spentTowardsLimit: number | null;
+  leftUnderLimit: number | null;
+  limitUsedPercent: number | null;
+  billDue: number | null;
+  spentAllTime: number | null;
+  problem: string | null;
+}
+
+export const getAdsFunds = () => apiRequest<AdAccountFunds>('/ads/funds');
+
+/** Facebook's Billing & payments for one ad account ("act_123" -> 123). */
+export function billingUrl(adAccountId: string): string {
+  return `https://business.facebook.com/billing_hub/payment_settings/?asset_id=${encodeURIComponent(adAccountId.replace(/^act_/, ''))}`;
+}

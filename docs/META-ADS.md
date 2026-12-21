@@ -35,6 +35,14 @@ see it, so it can be tried on the live site first.
   ad image hash at once; a video is uploaded and the page checks every 5 s until Facebook has prepared it. This keeps
   every request well under the live Apache 60-second limit. The answer is an encrypted `mediaToken` (workspace, ad
   account, Gallery item, hash/video id, valid 24 h), so a browser cannot point an ad at someone else's file.
+- **Ad account funds** (panel above the tabs, for people with `campaigns.update`; `GET /ads/funds`, rules in
+  `domain/funds.ts`): the payment method in Facebook's own words (`funding_source_details.display_string`; needs the
+  account's admin role, otherwise "Only ad account admins can see it"), prepaid or pay later (`is_prepay_account`), the
+  spending limit and what is left under it with the share used (`spend_cap` - `amount_spent`; 0 = no limit), the bill
+  due for pay-later accounts (`balance`), lifetime spend (insights, `date_preset=maximum`), and a plain warning when
+  `account_status` is not active (unpaid, disabled, grace period, closed). **Meta documents no field for the funds
+  left in a prepaid account**, so Lumora never works one out; the "Add funds" / "Billing & payments" link opens
+  Facebook's billing page for the exact figure.
 - **Campaign list** shows every campaign in the ad account, also ones made in Ads Manager (labelled), with spend,
   results, cost per result, reach and click rate for today / 7 / 30 days / all time. Budget can be changed when the
   campaign has one budget (campaign budget or a single ad set).
@@ -91,6 +99,9 @@ Read from Meta's documentation on 2026-12-21, but not yet seen working:
   thank-you `business_phone_number` format (`+91...`).
 - **Video ads**: `GET /{video-id}?fields=status` → `video_status`, `/{video-id}/thumbnails`, and `video_data.image_url`.
 - `is_adset_budget_sharing_enabled: false` on campaigns without a campaign budget.
+- **Funds panel**: that `balance` and `amount_spent` are in paise like `spend_cap` (compare with Facebook's Billing
+  page), whether `display_string` shows the prepaid funds left, and that the Billing link
+  (`billing_hub/payment_settings/?asset_id=`) opens the right account.
 
 If one of these is refused, the person sees Facebook's own explanation (or "did not ... just now"), the half-made
 campaign is deleted, and the server log has Meta's full message with its trace id.

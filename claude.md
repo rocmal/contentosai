@@ -374,6 +374,9 @@ still accepts the other platforms. The Calendar and LinkedIn Posts refresh thems
   and never stored (Privacy Policy section 1). Ids from the browser must be digits only (`domain/meta-ids.ts`).
 - Several Marketing API details are from Meta's docs only (WhatsApp/website setup, Advantage+ audience, result action
   types, video status): `docs/META-ADS.md` section 4 lists them - confirm with the first live campaign.
+- **Ad account funds** panel (`GET /ads/funds`, `campaigns.update`): payment method in Facebook's words, spending limit
+  left (% used), bill due, lifetime spend, account problems. Meta documents no "prepaid funds left" field: never
+  compute or guess one.
 ### Help (src/components/views/HelpGuideView.tsx, GuidedTourModal.tsx)
 
 Rewritten 2026-10-07 for the current product. There is no walkthrough video (the old one showed the retired product and was

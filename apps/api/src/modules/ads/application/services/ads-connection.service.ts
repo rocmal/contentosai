@@ -17,6 +17,7 @@ import {
   MetaMarketingApiClient,
 } from '../../infrastructure/meta-marketing-api.client';
 import { ADS_LOGIN_EXPIRED, adsHttpError } from '../ads-errors';
+import { AdAccountFunds, AdAccountMoneyFields, summarizeFunds } from '../../domain/funds';
 
 /** What the person chose on the Ads page; stored with their token in the workspace's "meta_ads" integration. */
 export interface AdsSettings {
@@ -333,6 +334,30 @@ export class AdsConnectionService {
       },
     });
     return settings;
+  }
+
+  /**
+   * The chosen ad account's money: payment method as Facebook words it, spending limit and what is left under it,
+   * bill due, lifetime spend and any account problem. Only documented fields are used (domain/funds.ts); Meta
+   * documents no "funds left" for prepaid accounts, so none is worked out here.
+   */
+  async funds(user: AuthenticatedUser): Promise<AdAccountFunds> {
+    const connection = await this.requireConnection(user);
+    const { token } = connection;
+    const { adAccountId } = connection.settings;
+    let account: AdAccountMoneyFields;
+    try {
+      account = await this.metaApi.adAccountMoney(token, adAccountId);
+    } catch (error) {
+      throw adsHttpError(error, "read your ad account's billing details");
+    }
+    // These two are extras: the panel still shows the rest if Facebook refuses them (the payment method needs the
+    // account's admin role).
+    const [paymentMethod, spentAllTime] = await Promise.all([
+      this.metaApi.paymentMethodText(token, adAccountId).catch(() => null),
+      this.metaApi.lifetimeSpend(token, adAccountId).catch(() => null),
+    ]);
+    return summarizeFunds(account, paymentMethod, spentAllTime);
   }
 
   async disconnect(user: AuthenticatedUser): Promise<{ disconnected: boolean }> {

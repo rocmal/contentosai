@@ -74,6 +74,16 @@ export class AdsController {
     return this.connections.disconnect(user);
   }
 
+  @Get('funds')
+  @RequirePermissions('campaigns.update')
+  @ApiOperation({
+    summary:
+      "The ad account's payment method, spending limit, bill due and lifetime spend (people who can start campaigns)",
+  })
+  funds(@CurrentUser() user: AuthenticatedUser) {
+    return this.connections.funds(user);
+  }
+
   @Get('options')
   @RequirePermissions('campaigns.create')
   @ApiOperation({ summary: 'Ad accounts and Pages the connected person can use' })
