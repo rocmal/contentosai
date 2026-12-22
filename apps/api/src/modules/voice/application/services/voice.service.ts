@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
+import { CustomVoiceModel } from '@modules/custom-voices/infrastructure/persistence/custom-voice.model';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
 import { StorageService } from '@modules/storage/application/services/storage.service';
@@ -26,13 +28,43 @@ export class VoiceService {
     private readonly mediaAssetsService: MediaAssetsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly creditsService: CreditsService,
+    @InjectModel(CustomVoiceModel)
+    private readonly customVoicesModel: typeof CustomVoiceModel,
   ) {}
+
+  /** Provider voice ids of clones owned by the caller's workspace. */
+  private async ownCloneIds(user: AuthenticatedUser, provider: string): Promise<Set<string>> {
+    if (!user.workspaceId) return new Set();
+    const rows = await this.customVoicesModel.findAll({
+      where: { workspaceId: user.workspaceId, provider },
+      attributes: ['providerVoiceId'],
+    });
+    return new Set(rows.map((r) => r.providerVoiceId).filter((id): id is string => !!id));
+  }
+
+  /** A voiceId naming another tenant's clone (tracked in custom_voices under a
+   * different workspace) must not be usable; stock voices aren't tracked there. */
+  private async assertVoiceUsable(
+    voiceId: string | undefined,
+    provider: string,
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    if (!voiceId || user.isPlatformAdmin) return;
+    const clone = await this.customVoicesModel.findOne({
+      where: { provider, providerVoiceId: voiceId },
+      attributes: ['workspaceId'],
+    });
+    if (clone && clone.workspaceId !== user.workspaceId) {
+      throw new ForbiddenException('That voice belongs to another workspace');
+    }
+  }
 
   async generateSpeech(
     dto: GenerateSpeechDto,
     user: AuthenticatedUser,
   ): Promise<VoiceGenerationResult> {
     const provider = this.providerFactory.getProvider(dto.provider);
+    await this.assertVoiceUsable(dto.voiceId, provider.name, user);
     const cacheKeyHash = buildGenerationCacheKey([
       'voice',
       provider.name,
@@ -122,8 +154,20 @@ export class VoiceService {
     return result;
   }
 
-  async listVoices(providerName?: string): Promise<VoiceInfo[]> {
-    return this.providerFactory.getProvider(providerName).listVoices();
+  async listVoices(
+    providerName: string | undefined,
+    user: AuthenticatedUser,
+  ): Promise<VoiceInfo[]> {
+    const provider = this.providerFactory.getProvider(providerName);
+    const voices = await provider.listVoices();
+    if (user.isPlatformAdmin) return voices;
+    // Cloned/generated voices on the shared vendor account belong to whichever
+    // tenant created them - only stock voices plus the caller's own clones list.
+    const own = await this.ownCloneIds(user, provider.name);
+    return voices.filter(
+      (voice) =>
+        (voice.category !== 'cloned' && voice.category !== 'generated') || own.has(voice.id),
+    );
   }
 
   async getProviderStatuses(): Promise<VoiceProviderStatus[]> {

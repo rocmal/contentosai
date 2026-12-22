@@ -79,6 +79,10 @@ describe('VoiceService', () => {
       mediaAssetsService,
       eventEmitter,
       creditsService,
+      {
+        findAll: jest.fn().mockResolvedValue([]),
+        findOne: jest.fn().mockResolvedValue(null),
+      } as never,
     );
   });
 
@@ -177,7 +181,7 @@ describe('VoiceService', () => {
 
   describe('listVoices', () => {
     it('delegates to the resolved provider', async () => {
-      const voices = await service.listVoices('edge');
+      const voices = await service.listVoices('edge', user);
       expect(providerFactory.getProvider).toHaveBeenCalledWith('edge');
       expect(voices).toEqual([{ id: 'en-US-AriaNeural', name: 'Aria' }]);
     });

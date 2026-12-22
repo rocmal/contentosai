@@ -4,6 +4,7 @@ import { ParseUuidParamPipe } from '@common/pipes/parse-uuid-param.pipe';
 import { RequirePermissions } from '@common/decorators/permissions.decorator';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
+import { ownedBy, tenantScope } from '@shared/security/tenant-scope';
 import { VoiceTemplatesService } from '../application/services/voice-templates.service';
 import { CreateVoiceTemplateDto } from '../application/dto/create-voice-template.dto';
 import { VoiceTemplateResponseDto } from '../application/dto/voice-template-response.dto';
@@ -21,9 +22,12 @@ export class VoiceTemplatesController {
   })
   async create(
     @Body() dto: CreateVoiceTemplateDto,
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<VoiceTemplateResponseDto> {
-    const voiceTemplate = await this.voiceTemplatesService.create(dto, userId);
+    const voiceTemplate = await this.voiceTemplatesService.create(
+      ownedBy(dto, tenantScope(user)),
+      user.id,
+    );
     return new VoiceTemplateResponseDto(voiceTemplate);
   }
 

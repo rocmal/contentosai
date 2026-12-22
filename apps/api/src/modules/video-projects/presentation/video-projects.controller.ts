@@ -4,6 +4,7 @@ import { ParseUuidParamPipe } from '@common/pipes/parse-uuid-param.pipe';
 import { RequirePermissions } from '@common/decorators/permissions.decorator';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
+import { ownedBy, tenantScope } from '@shared/security/tenant-scope';
 import { PaginationQueryDto } from '@common/dto/pagination-query.dto';
 import { VideoProjectsService } from '../application/services/video-projects.service';
 import { CreateVideoProjectDto } from '../application/dto/create-video-project.dto';
@@ -22,9 +23,12 @@ export class VideoProjectsController {
   @ApiOperation({ summary: 'Start a new Scene Builder project (an empty draft, or from existing scenes)' })
   async create(
     @Body() dto: CreateVideoProjectDto,
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<VideoProjectResponseDto> {
-    const project = await this.videoProjectsService.create(dto, userId);
+    const project = await this.videoProjectsService.create(
+      ownedBy(dto, tenantScope(user)),
+      user.id,
+    );
     return new VideoProjectResponseDto(project);
   }
 

@@ -33,7 +33,8 @@ describe('NotificationsService', () => {
     } as unknown as jest.Mocked<INotificationsRepository>;
 
     pushService = { sendToUser: jest.fn().mockResolvedValue(undefined) } as unknown as jest.Mocked<PushService>;
-    service = new NotificationsService(repository, pushService);
+    const membersModel = { findOne: jest.fn() } as never;
+    service = new NotificationsService(repository, pushService, membersModel);
   });
 
   describe('findOwned', () => {

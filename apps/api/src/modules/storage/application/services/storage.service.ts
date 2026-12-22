@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
+import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
+import { MediaAssetModel } from '@modules/media/infrastructure/persistence/media-asset.model';
+import { assertInWorkspace, tenantScope } from '@shared/security/tenant-scope';
 import { randomUUID } from 'crypto';
 import { extname } from 'path';
 import { StorageProviderFactory } from '../../infrastructure/storage-provider.factory';
@@ -37,7 +41,11 @@ export function storedExtension(originalName: string): string {
 
 @Injectable()
 export class StorageService {
-  constructor(private readonly providerFactory: StorageProviderFactory) {}
+  constructor(
+    private readonly providerFactory: StorageProviderFactory,
+    @InjectModel(MediaAssetModel)
+    private readonly mediaAssetsModel: typeof MediaAssetModel,
+  ) {}
 
   async uploadFile(file: UploadableFile, keyPrefix = 'general'): Promise<StoredFile> {
     const key = `${keyPrefix}/${randomUUID()}${storedExtension(file.originalname)}`;
@@ -50,6 +58,22 @@ export class StorageService {
 
   async getUrl(key: string): Promise<string> {
     return this.providerFactory.getProvider().getUrl(key);
+  }
+
+  /** HTTP entry point: a signed/fresh URL is only minted for a key that maps
+   * to a media asset in the caller's workspace (platform admins excepted).
+   * Keys with no media record are not exposed this way; internal callers that
+   * already checked ownership use getUrl() directly. */
+  async getUrlForUser(key: string, user: AuthenticatedUser): Promise<string> {
+    if (!user.isPlatformAdmin) {
+      const asset = await this.mediaAssetsModel.findOne({
+        where: { storageKey: key },
+        attributes: ['workspaceId'],
+      });
+      if (!asset) throw new NotFoundException('File not found');
+      assertInWorkspace(asset, tenantScope(user), 'File');
+    }
+    return this.getUrl(key);
   }
 
   async readFile(key: string): Promise<Buffer> {

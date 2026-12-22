@@ -51,7 +51,10 @@ export class VoiceController {
   @ApiOperation({
     summary: 'List voices available for a given provider (defaults to VOICE_PROVIDER)',
   })
-  async listVoices(@Query('provider') provider?: string): Promise<{ voices: VoiceInfo[] }> {
-    return { voices: await this.voiceService.listVoices(provider) };
+  async listVoices(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('provider') provider?: string,
+  ): Promise<{ voices: VoiceInfo[] }> {
+    return { voices: await this.voiceService.listVoices(provider, user) };
   }
 }

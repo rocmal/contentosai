@@ -35,7 +35,10 @@ describe('StorageService.uploadFile', () => {
     const upload = jest.fn((input: { key: string }): Promise<{ key: string; url: string }> =>
       Promise.resolve({ key: input.key, url: `https://cdn/${input.key}` }),
     );
-    const service = new StorageService({ getProvider: () => ({ upload }) } as never);
+    const service = new StorageService(
+      { getProvider: () => ({ upload }) } as never,
+      { findOne: jest.fn() } as never,
+    );
 
     await service.uploadFile(
       { originalname: 'evil.html', buffer: Buffer.from('<script>'), mimetype: 'image/png' },
