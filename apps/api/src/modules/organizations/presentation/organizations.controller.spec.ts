@@ -50,7 +50,7 @@ describe('OrganizationsController - only your own organization', () => {
 
   it('manages its own organization as before', async () => {
     await controller.addMember('org-1', { userId: 'u2' } as never, me);
-    expect(service.addMember).toHaveBeenCalledWith('org-1', { userId: 'u2' }, 'u1');
+    expect(service.addMember).toHaveBeenCalledWith('org-1', { userId: 'u2' }, me);
     await expect(controller.listMembers('org-1', me)).resolves.toEqual([]);
   });
 

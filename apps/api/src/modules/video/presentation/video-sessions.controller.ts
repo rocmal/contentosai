@@ -1,6 +1,8 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
+import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
+import { ownedBy, tenantScope } from '@shared/security/tenant-scope';
 import { RequirePermissions } from '@common/decorators/permissions.decorator';
 import { ParseUuidParamPipe } from '@common/pipes/parse-uuid-param.pipe';
 import { VideoEditSessionService } from '../application/services/video-edit-session.service';
@@ -22,9 +24,14 @@ export class VideoSessionsController {
   @ApiResponse({ status: 422, description: 'Scene exceeds model duration or aspect ratio limits' })
   async start(
     @Body() dto: StartVideoSessionDto,
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<VideoEditSessionResponseDto> {
-    const { session, turns } = await this.sessionService.start(dto, userId);
+    // Tenant comes from the caller's JWT, never the body - otherwise a caller
+    // could reserve another organization's video credits.
+    const { session, turns } = await this.sessionService.start(
+      ownedBy(dto, tenantScope(user)),
+      user.id,
+    );
     return new VideoEditSessionResponseDto(session, turns);
   }
 

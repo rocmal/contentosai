@@ -4,6 +4,7 @@ import { ParseUuidParamPipe } from '@common/pipes/parse-uuid-param.pipe';
 import { RequirePermissions } from '@common/decorators/permissions.decorator';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
+import { ownedBy, tenantScope } from '@shared/security/tenant-scope';
 import { VideoTemplatesService } from '../application/services/video-templates.service';
 import { CreateVideoTemplateDto } from '../application/dto/create-video-template.dto';
 import { VideoTemplateResponseDto } from '../application/dto/video-template-response.dto';
@@ -21,9 +22,12 @@ export class VideoTemplatesController {
   })
   async create(
     @Body() dto: CreateVideoTemplateDto,
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<VideoTemplateResponseDto> {
-    const videoTemplate = await this.videoTemplatesService.create(dto, userId);
+    const videoTemplate = await this.videoTemplatesService.create(
+      ownedBy(dto, tenantScope(user)),
+      user.id,
+    );
     return new VideoTemplateResponseDto(videoTemplate);
   }
 

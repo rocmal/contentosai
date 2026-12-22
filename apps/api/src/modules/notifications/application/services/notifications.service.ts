@@ -1,4 +1,7 @@
 import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
+import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
+import { OrganizationMemberModel } from '@modules/organizations/infrastructure/persistence/organization-member.model';
 import { FindAllOptions, PaginatedResult } from '@shared/interfaces/base-repository.interface';
 import { Notification } from '../../domain/entities/notification.entity';
 import {
@@ -20,7 +23,29 @@ export class NotificationsService {
     @Inject(NOTIFICATIONS_REPOSITORY)
     private readonly notificationsRepository: INotificationsRepository,
     private readonly pushService: PushService,
+    @InjectModel(OrganizationMemberModel)
+    private readonly membersModel: typeof OrganizationMemberModel,
   ) {}
+
+  /** HTTP entry point: the recipient must belong to the caller's organization
+   * (or be the caller / a platform admin). Internal system callers (queues,
+   * reminders) use create() directly and are trusted. */
+  async createFromActor(
+    dto: CreateNotificationDto,
+    actor: AuthenticatedUser,
+  ): Promise<Notification> {
+    if (!actor.isPlatformAdmin && dto.userId !== actor.id) {
+      const membership = actor.organizationId
+        ? await this.membersModel.findOne({
+            where: { organizationId: actor.organizationId, userId: dto.userId },
+          })
+        : null;
+      if (!membership) {
+        throw new ForbiddenException('You can only notify members of your own organization');
+      }
+    }
+    return this.create(dto, actor.id);
+  }
 
   async create(dto: CreateNotificationDto, actorId?: string): Promise<Notification> {
     const notification = await this.notificationsRepository.create(

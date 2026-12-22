@@ -20,6 +20,9 @@ export interface VoiceInfo {
   name: string;
   locale?: string;
   gender?: string;
+  /** Vendor category where known (ElevenLabs: premade/cloned/generated/professional).
+   * Cloned/generated voices belong to whichever tenant created them. */
+  category?: string;
 }
 
 /** A recording to turn into a reusable voice (instant voice cloning). */

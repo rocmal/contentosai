@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ParseUuidParamPipe } from '@common/pipes/parse-uuid-param.pipe';
 import { RequirePermissions } from '@common/decorators/permissions.decorator';
 import { CurrentUser } from '@common/decorators/current-user.decorator';
+import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
 import { PaginationQueryDto } from '@common/dto/pagination-query.dto';
 import { NotificationsService } from '../application/services/notifications.service';
 import { PushService } from '../application/services/push.service';
@@ -25,9 +26,9 @@ export class NotificationsController {
   @ApiOperation({ summary: 'Create a notification' })
   async create(
     @Body() dto: CreateNotificationDto,
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<NotificationResponseDto> {
-    const notification = await this.notificationsService.create(dto, userId);
+    const notification = await this.notificationsService.createFromActor(dto, user);
     return new NotificationResponseDto(notification);
   }
 

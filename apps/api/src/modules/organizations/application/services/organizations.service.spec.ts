@@ -61,12 +61,21 @@ describe('OrganizationsService', () => {
     } as unknown as jest.Mocked<SubscriptionsService>;
     eventEmitter = { emit: jest.fn() } as unknown as jest.Mocked<EventEmitter2>;
 
+    const rolesService = {
+      findById: jest.fn().mockResolvedValue({
+        id: 'role-1',
+        organizationId: null,
+        slug: 'member',
+        isSystem: true,
+      }),
+    } as never;
     service = new OrganizationsService(
       organizationsRepository,
       membersRepository,
       usersService,
       subscriptionsService,
       eventEmitter,
+      rolesService,
     );
   });
 

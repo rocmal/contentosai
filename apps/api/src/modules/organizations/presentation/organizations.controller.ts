@@ -101,7 +101,7 @@ export class OrganizationsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     assertOwnOrganization(id, tenantScope(user));
-    return this.organizationsService.addMember(id, dto, user.id);
+    return this.organizationsService.addMember(id, dto, user);
   }
 
   @Get(':id/members/lookup')

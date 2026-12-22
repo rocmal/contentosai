@@ -11,6 +11,8 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@common/decorators/permissions.decorator';
+import { CurrentUser } from '@common/decorators/current-user.decorator';
+import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
 import { PlatformAdminOnly } from '@common/decorators/platform-admin.decorator';
 import { StorageService } from '../application/services/storage.service';
 
@@ -39,8 +41,11 @@ export class StorageController {
   @Get(':key(.*)/url')
   @RequirePermissions('storage.read')
   @ApiOperation({ summary: 'Get a fresh access URL for a stored file' })
-  async getUrl(@Param('key') key: string): Promise<{ url: string }> {
-    return { url: await this.storageService.getUrl(key) };
+  async getUrl(
+    @Param('key') key: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<{ url: string }> {
+    return { url: await this.storageService.getUrlForUser(key, user) };
   }
 
   @Delete(':key(.*)')

@@ -14,7 +14,7 @@ import {
 } from '../../domain/interfaces/voice-provider.interface';
 
 interface ElevenLabsVoicesResponse {
-  voices: { voice_id: string; name: string; labels?: Record<string, string> }[];
+  voices: { voice_id: string; name: string; category?: string; labels?: Record<string, string> }[];
 }
 
 @Injectable()
@@ -145,6 +145,7 @@ export class ElevenLabsProvider implements IVoiceProvider {
       name: voice.name,
       locale: voice.labels?.language,
       gender: voice.labels?.gender,
+      category: voice.category,
     }));
   }
 

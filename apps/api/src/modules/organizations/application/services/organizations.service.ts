@@ -1,4 +1,12 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { AuthenticatedUser } from '@common/interfaces/jwt-payload.interface';
+import { RolesService } from '@modules/roles/application/services/roles.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { FindAllOptions, PaginatedResult } from '@shared/interfaces/base-repository.interface';
 import { UsersService } from '@modules/users/application/services/users.service';
@@ -37,6 +45,7 @@ export class OrganizationsService {
     private readonly usersService: UsersService,
     private readonly subscriptionsService: SubscriptionsService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly rolesService: RolesService,
   ) {}
 
   async create(dto: CreateOrganizationDto, ownerId: string): Promise<Organization> {
@@ -83,9 +92,21 @@ export class OrganizationsService {
   async addMember(
     organizationId: string,
     dto: AddMemberDto,
-    actorId?: string,
+    actor?: AuthenticatedUser | string,
   ): Promise<OrganizationMember> {
+    const actorId = typeof actor === 'string' ? actor : actor?.id;
+    const isPlatformAdmin = typeof actor === 'object' && actor.isPlatformAdmin === true;
     await this.findById(organizationId);
+    // The role must be a shared system role or one of this organization's own
+    // roles - never another tenant's custom role - and only platform admins
+    // may attach the super-admin role.
+    const role = await this.rolesService.findById(dto.roleId);
+    if (role.organizationId && role.organizationId !== organizationId) {
+      throw new NotFoundException(`Role with id "${dto.roleId}" not found`);
+    }
+    if (role.slug === 'super-admin' && !isPlatformAdmin) {
+      throw new ForbiddenException('Only platform admins can grant the super-admin role');
+    }
     const existing = await this.membersRepository.findMembership(organizationId, dto.userId);
     if (existing) {
       throw new ConflictException('User is already a member of this organization');

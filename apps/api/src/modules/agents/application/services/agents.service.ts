@@ -61,6 +61,20 @@ export class AgentsService {
     user: AuthenticatedUser,
     options: { agentId?: string; page?: number; limit?: number },
   ): Promise<PaginatedResult<AgentRun>> {
+    // A workspace-less caller must not fall through to an unfiltered list of
+    // every workspace's runs; platform admins keep the unfiltered view.
+    if (!user.workspaceId && !user.isPlatformAdmin) {
+      return {
+        items: [],
+        meta: {
+          totalItems: 0,
+          itemCount: 0,
+          itemsPerPage: options.limit ?? 20,
+          totalPages: 0,
+          currentPage: options.page ?? 1,
+        },
+      };
+    }
     return this.runsRepository.findAll({
       page: options.page,
       limit: options.limit,
