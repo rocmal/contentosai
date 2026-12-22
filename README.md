@@ -37,6 +37,6 @@ npm run dev
 ```
 
 `.env.local` at the repo root sets `VITE_API_URL=http://localhost:3001` so the frontend finds the
-backend. Log in at http://localhost:3000 with `admin@lumora.ai` / `Admin@12345` (seeded - see
+backend. Log in at http://localhost:3000 with `admin@lumora.ai` / `<see seeder - local dev only>` (seeded - see
 `apps/api/src/database/seeders`). Image/Voice/Video Studio generation will return a clean 503
 until real provider API keys are added to `apps/api/.env.development`.
