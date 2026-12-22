@@ -17,7 +17,7 @@ Run `setup.ps1` once first (below). After that, everyday work is:
    - **Mobile** (`apps/mobile`, `npx expo start`): install **Expo Go** on the phone, join the same Wi-Fi as this PC and
      scan the QR code. The app talks to this PC's API (`http://<LAN IP>:3000`). The first time, allow Node.js through the
      Windows firewall (Private networks) when asked. Push notifications do not work in Expo Go; everything else does.
-   Sign in with `admin@lumora.ai` / `Admin@12345`. Use `-NoMobile` to skip Expo.
+   Sign in with `admin@lumora.ai` / `<see seeder - local dev only>`. Use `-NoMobile` to skip Expo.
 2. **Make changes.** New database tables or columns need a migration (`npm run migration:generate -- <name>` in `apps/api`),
    never `sync()`. Re-run `.\dev.ps1` to apply new migrations, or `npm run db:migrate` in `apps/api`.
 3. **Test:**
@@ -73,7 +73,7 @@ Windows user (click **Yes** on the dialog), adds the vhost to XAMPP, points `lum
 and starts Docker (migrations and seeders run first). Then start **Apache** in the XAMPP Control Panel and open
 https://lumoraos.in.
 
-Demo logins: `admin@lumora.ai` / `Admin@12345`, `user@lumora.ai` / `User@12345`.
+Demo logins: `admin@lumora.ai` / `<see seeder - local dev only>`, `user@lumora.ai` / `<see seeder - local dev only>`.
 
 Firefox keeps its own certificate list: set `security.enterprise_roots.enabled` to `true` in `about:config`, or accept the warning.
 

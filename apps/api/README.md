@@ -114,8 +114,8 @@ Two seeders ship in `src/database/seeders/`, run in order via `npm run db:seed`:
 
    | Role   | Email             | Password      |
    | ------ | ----------------- | ------------- |
-   | Admin  | admin@lumora.ai   | Admin@12345   |
-   | Member | user@lumora.ai    | User@12345    |
+   | Admin  | admin@lumora.ai   | <see seeder - local dev only>   |
+   | Member | user@lumora.ai    | <see seeder - local dev only>    |
 
    **Change or remove these before deploying anywhere shared/public.**
 
